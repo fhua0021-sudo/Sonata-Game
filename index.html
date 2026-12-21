@@ -10,7 +10,7 @@
       content="《琴：仪式的和弦》——一场关于残缺乐谱与失落音乐史的探索。"
     />
     <title>琴：仪式的和弦</title>
-    <link rel="stylesheet" href="styles.css?v=correspondence-1" />
+    <link rel="stylesheet" href="styles.css?v=progress-2" />
   </head>
   <body>
     <main id="game" aria-live="polite">
@@ -98,6 +98,7 @@
             <p id="current-objective-copy">从传说文本与现存史料中，找出彼此矛盾的部分。</p>
             <div class="case-rule"></div>
             <p class="small-note" id="current-objective-note">先判断哪里值得怀疑，再寻找能够反驳它的记录。</p>
+            <button class="text-button" id="objective-action" type="button" hidden></button>
           </aside>
 
           <div class="map-wrap">
@@ -159,12 +160,13 @@
             <h3 id="clue-title">线索标题</h3>
             <div class="clue-image-placeholder" id="clue-card-image">线索图片</div>
             <p id="clue-text">线索内容</p>
+            <button class="record-link" id="island-to-history" type="button" hidden>返回复原稿 →</button>
           </aside>
         </section>
 
         <section class="panel-layer" id="desk-panel" aria-hidden="true">
           <div class="panel-page desk-page">
-            <header><p>PRIVATE STUDY</p><h2>调查书桌</h2></header>
+            <header class="page-header"><div><p>PRIVATE STUDY</p><h2>调查书桌</h2></div><button class="panel-close" type="button">返回地图</button></header>
             <div class="desk-grid">
               <button class="desk-item" data-open-panel="notebook-panel" type="button"><span>01</span><b>调查簿</b><small>查看自动归档的记录</small></button>
               <button class="desk-item" id="timeline-desk-item" data-open-panel="timeline-panel" type="button"><span>02</span><b>传闻勘误</b><small>重读原始传说，并用调查记录逐项更正</small></button>
@@ -241,6 +243,8 @@
             <div class="timeline-cards" id="timeline-cards" aria-label="已收集的证据"></div>
             <div class="correction-result" id="correction-result" hidden></div>
             <div class="timeline-actions">
+              <button class="secondary-button" id="timeline-comics" type="button" hidden>查看图像残页</button>
+              <button class="primary-button light" id="timeline-history" type="button" hidden>阅读复原稿</button>
               <button class="secondary-button" id="timeline-hint" type="button">调查提示</button>
               <button class="primary-button light" id="timeline-submit" type="button">提交勘误</button>
             </div>
@@ -263,6 +267,7 @@
               <nav class="comic-page-strip" id="comic-page-strip" aria-label="漫画页码"></nav>
             </div>
             <div class="comic-continuous" id="comic-continuous" hidden></div>
+            <p class="comic-progress" id="comic-progress" aria-live="polite"></p>
             <button class="secondary-button comic-view-switch" id="comic-continuous-toggle" type="button" hidden>连续阅读</button>
             <button class="primary-button light comic-history-button" id="comic-to-history" type="button" hidden>继续阅读完整历史</button>
           </div>
@@ -342,8 +347,8 @@
             <h2 id="credits-title">琴</h2><p class="credits-subtitle" id="credits-subtitle">仪式的和弦</p>
             <div id="credits-content"></div>
             <p class="credits-end">感谢你的调查。</p>
-            <button class="text-button credits-return" id="credits-return" type="button">返回标题页</button>
           </div>
+          <button class="text-button credits-return" id="credits-return" type="button">返回标题页</button>
         </section>
 
       </section>
@@ -355,6 +360,6 @@
       <div class="toast" id="toast" role="status"><span id="toast-message"></span><button id="toast-action" type="button" hidden></button></div>
     </main>
     <script src="content.js?v=correspondence-1"></script>
-    <script src="game.js?v=correspondence-1"></script>
+    <script src="game.js?v=progress-2"></script>
   </body>
 </html>
