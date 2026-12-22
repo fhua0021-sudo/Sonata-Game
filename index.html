@@ -10,7 +10,7 @@
       content="《琴：仪式的和弦》——一场关于残缺乐谱与失落音乐史的探索。"
     />
     <title>琴：仪式的和弦</title>
-    <link rel="stylesheet" href="styles.css?v=progress-2" />
+    <link rel="stylesheet" href="styles.css?v=research-7" />
   </head>
   <body>
     <main id="game" aria-live="polite">
@@ -27,6 +27,7 @@
           <p class="subtitle" id="game-subtitle">仪式的和弦</p>
           <p class="sound-hint">建议使用电脑并开启声音体验</p>
           <button class="primary-button" id="start-game" type="button">开始调查</button>
+          <button class="text-button" id="new-game" type="button" hidden>新游戏</button>
         </div>
       </section>
 
@@ -115,7 +116,8 @@
             <div class="resource-shelf">
               <button class="resource-entry" data-resource-legend type="button"><span>传说页</span><small>重读并继续标记疑点</small></button>
               <button class="resource-entry" data-letter-id="prologue" type="button"><span>导师审批邮件</span><small>已归档</small></button>
-              <button class="resource-entry is-hidden" data-letter-id="mentorFollowup" type="button"><span>导师后续来函</span><small>第一项勘误后解锁</small></button>
+              <button class="resource-entry" id="ask-mentor" type="button"><span>向导师请教</span><small>就当前研究写信</small></button>
+              <button class="resource-entry is-hidden" data-letter-id="mentorFollowup" type="button"><span>导师研究回信</span><small>寄出复原稿后解锁</small></button>
               <button class="resource-entry is-hidden" data-letter-id="anonymous" type="button"><span>匿名来信</span><small>来历不明</small></button>
             </div>
           </aside>
@@ -127,7 +129,7 @@
           <button type="button" data-view="notebook">调查簿</button>
           <button id="timeline-nav-button" type="button" data-view="timeline">传闻勘误</button>
           <button class="is-hidden" type="button" data-view="comics">图像残页</button>
-          <button class="is-hidden" type="button" data-view="dream" aria-label="梦境记录">梦境<i class="nav-update-dot" aria-hidden="true"></i></button>
+          <button class="is-hidden" type="button" data-view="dream" aria-label="休息">休息<i class="nav-update-dot" aria-hidden="true"></i></button>
         </nav>
 
         <section class="scene-layer" id="scene-layer" aria-label="地点调查" aria-hidden="true">
@@ -160,6 +162,7 @@
             <h3 id="clue-title">线索标题</h3>
             <div class="clue-image-placeholder" id="clue-card-image">线索图片</div>
             <p id="clue-text">线索内容</p>
+            <button class="record-link" id="island-detail" type="button" hidden>阅读终章记录 →</button>
             <button class="record-link" id="island-to-history" type="button" hidden>返回复原稿 →</button>
           </aside>
         </section>
@@ -167,6 +170,7 @@
         <section class="panel-layer" id="desk-panel" aria-hidden="true">
           <div class="panel-page desk-page">
             <header class="page-header"><div><p>PRIVATE STUDY</p><h2>调查书桌</h2></div><button class="panel-close" type="button">返回地图</button></header>
+            <button class="record-link" id="credit-replay" type="button" hidden>重播片尾</button>
             <div class="desk-grid">
               <button class="desk-item" data-open-panel="notebook-panel" type="button"><span>01</span><b>调查簿</b><small>查看自动归档的记录</small></button>
               <button class="desk-item" id="timeline-desk-item" data-open-panel="timeline-panel" type="button"><span>02</span><b>传闻勘误</b><small>重读原始传说，并用调查记录逐项更正</small></button>
@@ -183,6 +187,7 @@
               <button class="is-current" data-note-tab="records" type="button">调查记录</button>
               <button data-note-tab="history" type="button">已更正传闻</button>
               <button data-note-tab="dreams" type="button">梦境记录</button>
+              <button data-note-tab="collection" type="button">收藏进度</button>
             </div>
             <div class="notebook-content" id="notebook-content"></div>
           </div>
@@ -196,6 +201,14 @@
             </figure>
             <div class="clue-detail-location" id="clue-detail-location"></div>
             <div class="clue-detail-body" id="clue-detail-body"></div>
+            <button class="primary-button light" id="detail-end" type="button" hidden>结束调查</button>
+          </article>
+        </section>
+
+        <section class="panel-layer" id="reward-panel" aria-hidden="true">
+          <article class="panel-page comic-page">
+            <header class="page-header"><div><p>✦ 全收集纪念</p><h2 id="reward-title"></h2></div><button id="reward-back" class="record-link" type="button">返回调查簿</button></header>
+            <div id="reward-body"></div>
           </article>
         </section>
 
@@ -208,6 +221,7 @@
             </dl>
             <div class="archived-letter-body" id="archived-letter-body"></div>
             <footer class="archived-letter-signature"><span id="archived-letter-signature"></span><i aria-hidden="true"></i></footer>
+            <button class="secondary-button" id="mentor-ask" type="button" hidden>向导师请教</button>
             <button class="primary-button light archived-letter-action" id="archived-letter-action" type="button" hidden>依照来信查看地图</button>
           </article>
         </section>
@@ -241,12 +255,16 @@
             <div class="timeline-modules" id="timeline-modules" aria-label="传闻勘误模块"></div>
             <blockquote class="rumor-statement" id="rumor-statement"></blockquote>
             <div class="timeline-cards" id="timeline-cards" aria-label="已收集的证据"></div>
+            <fieldset id="conclusion-options" hidden></fieldset>
+            <p id="errata-feedback" role="status"></p>
             <div class="correction-result" id="correction-result" hidden></div>
             <div class="timeline-actions">
-              <button class="secondary-button" id="timeline-comics" type="button" hidden>查看图像残页</button>
+              <button class="secondary-button" id="next-errata" type="button" hidden>下一则勘误</button>
+              <button class="secondary-button" id="timeline-rest" type="button" hidden>休息片刻</button>
+              <button class="secondary-button" id="timeline-comics" type="button" hidden>连续阅读漫画</button>
               <button class="primary-button light" id="timeline-history" type="button" hidden>阅读复原稿</button>
               <button class="secondary-button" id="timeline-hint" type="button">调查提示</button>
-              <button class="primary-button light" id="timeline-submit" type="button">提交勘误</button>
+              <button class="primary-button light" id="timeline-submit" type="button">提交证据</button>
             </div>
           </div>
         </section>
@@ -260,6 +278,7 @@
                 <div class="comic-placeholder" id="comic-placeholder"><span>COMIC PAGE</span><b>此处替换为黑白漫画页</b></div>
               </figure>
               <div class="comic-copy"><span id="comic-page-count">1 / 5</span><h3 id="comic-page-title">残页一</h3><p id="comic-caption"></p></div>
+              <button id="comic-enlarge" class="record-link" type="button" hidden>放大本页 →</button>
               <div class="comic-controls">
                 <button class="secondary-button" id="comic-prev" type="button">← 上一页</button>
                 <button class="secondary-button" id="comic-next" type="button">下一页 →</button>
@@ -267,6 +286,7 @@
               <nav class="comic-page-strip" id="comic-page-strip" aria-label="漫画页码"></nav>
             </div>
             <div class="comic-continuous" id="comic-continuous" hidden></div>
+            <button class="secondary-button comic-view-switch" id="comic-resume" type="button" hidden></button>
             <p class="comic-progress" id="comic-progress" aria-live="polite"></p>
             <button class="secondary-button comic-view-switch" id="comic-continuous-toggle" type="button" hidden>连续阅读</button>
             <button class="primary-button light comic-history-button" id="comic-to-history" type="button" hidden>继续阅读完整历史</button>
@@ -293,24 +313,6 @@
           </div>
         </section>
 
-        <section class="guide-modal" id="dream-rest-prompt" aria-hidden="true">
-          <div class="guide-card rest-card">
-            <p>RESEARCH PAUSE</p>
-            <h2>已经调查很久了</h2>
-            <p>眼前的记录开始变得模糊。或许应该暂时停下，让纷乱的思绪沉静片刻。</p>
-            <button class="primary-button light" id="dream-rest" type="button">休息片刻</button>
-          </div>
-        </section>
-
-        <section class="guide-modal" id="dream-guide" aria-hidden="true">
-          <div class="guide-card">
-            <p>NEW RECORD</p>
-            <h2>梦境已被记录</h2>
-            <p>此后可以随时从导航栏重返梦境。现实调查每推进一步，梦中的细节也可能随之显现；看到新的回响时，记得回来查看。</p>
-            <button class="primary-button light" id="dream-guide-close" type="button">我知道了</button>
-          </div>
-        </section>
-
         <section class="panel-layer" id="history-panel" aria-hidden="true">
           <div class="panel-page history-page history-sheet">
             <header class="page-header"><div><p>RESTORED HISTORY</p><h2>复原稿：残存记录</h2></div><button class="panel-close" type="button">返回地图</button></header>
@@ -324,7 +326,7 @@
             <header class="page-header"><div><p>SETTINGS</p><h2>设置</h2></div><button class="panel-close" type="button">关闭</button></header>
             <label class="setting-row"><span><b>声音</b><small>背景音乐、短音提示与梦境音乐</small></span><input id="settings-sound" type="checkbox" checked /></label>
             <label class="setting-row"><span><b>减少动态效果</b><small>关闭较明显的移动和切换动画</small></span><input id="settings-motion" type="checkbox" /></label>
-            <button class="danger-button" id="reset-progress" type="button">清除本机调查进度</button>
+            <button class="danger-button" id="reset-progress" type="button">重新开始调查</button>
           </div>
         </section>
 
@@ -357,9 +359,11 @@
         <img src="assets/quill-cursor.png" alt="" draggable="false">
       </div>
       <div class="baton-cursor" id="baton-cursor" aria-hidden="true"><i></i></div>
+      <p id="storage-warning" role="alert" hidden>本机无法保存，请暂时不要关闭此页。</p>
       <div class="toast" id="toast" role="status"><span id="toast-message"></span><button id="toast-action" type="button" hidden></button></div>
     </main>
-    <script src="content.js?v=correspondence-1"></script>
-    <script src="game.js?v=progress-2"></script>
+    <script src="content.js?v=research-7"></script>
+    <script src="progress.js?v=research-7"></script>
+    <script src="game.js?v=research-7"></script>
   </body>
 </html>

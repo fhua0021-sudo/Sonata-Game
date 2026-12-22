@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex,nofollow" />
     <title>《琴》内容编辑页</title>
-    <link rel="stylesheet" href="editor.css?v=correspondence-1" />
+    <link rel="stylesheet" href="editor.css?v=research-7" />
   </head>
   <body>
     <header class="editor-header">
@@ -13,6 +13,7 @@
       <div class="header-buttons">
         <a href="index.html?editor-preview=1" target="_blank">打开游戏预览</a>
         <button id="import-button" type="button">导入旧内容</button>
+        <button id="exchange-button" type="button">文本备份</button>
         <button class="export-button" id="export-button" type="button">生成更新文件</button>
         <input id="import-file" type="file" accept=".js,.json" hidden />
       </div>
@@ -20,6 +21,18 @@
 
     <div class="privacy-note">这里填写的草稿只保存在你当前的浏览器里。点击“生成更新文件”才会下载一个供你上传到 GitHub 的文件。</div>
 
+    <dialog id="exchange-dialog" aria-labelledby="exchange-title">
+      <div class="section-heading"><h2 id="exchange-title">内容备份</h2><button id="exchange-close" type="button">关闭</button></div>
+      <label>复制下方全文即可备份，也可以粘贴已有的 content.js 或 JSON。图片与音乐文件需另外保存。
+        <textarea id="exchange-text" spellcheck="false" aria-label="内容全文"></textarea>
+      </label>
+      <p class="section-help" id="exchange-info" role="status"></p>
+      <div class="header-buttons">
+        <button id="exchange-select" type="button">全选文本</button>
+        <button id="exchange-previous" type="button" hidden>查看上次导入前的草稿</button>
+        <button id="exchange-apply" type="button" disabled>备份当前草稿并导入</button>
+      </div>
+    </dialog>
     <main class="editor-layout">
       <nav class="editor-nav" aria-label="编辑栏目">
         <button class="is-current" data-section="basic" type="button">基本信息</button>
@@ -29,6 +42,8 @@
         <button data-section="dream" type="button">梦境</button>
         <button data-section="comics" type="button">图像残页</button>
         <button data-section="history" type="button">完整历史</button>
+        <button data-section="guidance" type="button">研究提示</button>
+        <button data-section="rewards" type="button">纪念藏页</button>
         <button data-section="credits" type="button">感谢名单</button>
       </nav>
 
@@ -51,7 +66,7 @@
           </div>
           <div class="editor-subsection-heading">
             <div><p>FOLLOW-UP CORRESPONDENCE</p><h3>后续调查邮件</h3></div>
-            <span>第一项勘误后出现导师来函；表面调查结束后出现匿名来信</span>
+            <span>寄出复原稿后收到两封信，导师回信可选读</span>
           </div>
           <div class="form-grid">
             <label>导师来函日期／阶段<input data-path="correspondence.mentorFollowup.term" type="text" /></label>
@@ -132,16 +147,19 @@
 
         <section class="editor-section" data-editor-section="timeline">
           <div class="section-heading"><div><p>03</p><h2>传闻勘误模块</h2></div><button id="add-timeline-module" type="button">＋ 新增传闻</button></div>
-          <p class="section-help">每条传闻填写一段“传说正文中要点击的原句”，再勾选能够反驳它的调查点。全部原句被找到、全部关键线索收齐后，玩家才能开始传闻勘误。</p>
+          <p class="section-help">按顺序核对。原句需与传说逐字一致。每则选定必需记录和可附上的旁证，再填写三项推论并标记正确项。玩家看不到证据分类。</p>
           <div id="timeline-editor"></div>
         </section>
 
         <section class="editor-section" data-editor-section="dream">
           <div class="section-heading"><div><p>04</p><h2>梦境</h2></div></div>
-          <div class="form-grid"><label>初始形态<select data-path="dream.initialForm"><option value="black">黑底</option><option value="white">白底</option></select></label><label>首次梦境所需关键线索<input data-path="dream.unlockAtKeyClues" type="number" min="1"></label><label>另一形态所需关键线索<input data-path="dream.secondFormRequiredKeyClues" type="number" min="1"></label></div>
-          <div class="rule-card"><b>梦境会随现实调查逐步更新：</b><p>达到首次梦境线索数后出现休息提示；另一形态还需要现实进度和当前梦境调查点同时满足。</p></div>
+          <div class="rule-card"><b>完成前两则勘误后依次开放黑、白初遇。</b><p>主动休息进入梦境。下方线索数只影响可选调查点。两次初遇不要求点击调查点。</p></div>
+          <details><summary>旧稿参数</summary><p class="section-help">保留历史设置供对照。主线固定先黑后白，新增调查点采用对应形态的默认线索数。</p>
+          <div class="form-grid"><label>原初始形态<select data-path="dream.initialForm"><option value="black">黑底</option><option value="white">白底</option></select></label><label>黑底新点默认条数<input data-path="dream.unlockAtKeyClues" type="number" min="1"></label><label>白底新点默认条数<input data-path="dream.secondFormRequiredKeyClues" type="number" min="1"></label></div></details>
           <div id="dream-visual-editor"></div>
-          <details><summary>预留对话模块（当前关闭）</summary><label class="toggle-label"><input data-path="dream.dialogueEnabled" type="checkbox" />以后启用梦境对话</label><p class="section-help">现在不会显示任何对话。这项只保留代码位置。</p></details>
+          <label class="toggle-label"><input data-path="dream.dialogueEnabled" type="checkbox">启用初遇文字</label>
+          <div class="form-grid"><label>黑色梦境初遇<textarea data-path="dream.encounters.black"></textarea></label><label>白色梦境初遇<textarea data-path="dream.encounters.white"></textarea></label></div>
+          <p class="section-help">留空沿用原画面说明。切换和回顾时也会显示。</p>
         </section>
 
         <section class="editor-section" data-editor-section="comics">
@@ -152,10 +170,23 @@
 
         <section class="editor-section" data-editor-section="history">
           <div class="section-heading"><div><p>06</p><h2>完整历史正文</h2></div><button id="add-history" type="button">＋ 新增段落</button></div>
-          <p class="section-help">传闻勘误只展示调查结论；全部更正后，玩家会先读完五页漫画，再翻到这里填写的完整故事纸页。每段也可以搭配一张图片。</p>
+          <p class="section-help">集齐核心记录、完成三则勘误与两次初遇后，玩家先连读五页漫画，再翻到这里填写的复原稿。每段可以搭配一张图片。</p>
           <div id="history-editor"></div>
         </section>
 
+        <section class="editor-section" data-editor-section="guidance">
+          <div class="section-heading"><h2>研究提示</h2></div>
+          <p class="section-help">第一级也显示在地图上。第二级会在有待查材料时补上已开放的地点名。</p>
+          <div id="guidance-editor"></div>
+          <h3>提交反馈</h3>
+          <div class="form-grid"><label>证据不足<textarea data-path="feedback.missing"></textarea></label><label>混入无关资料<textarea data-path="feedback.irrelevant"></textarea></label><label>推理不符<textarea data-path="feedback.wrong"></textarea></label></div>
+        </section>
+        <section class="editor-section" data-editor-section="rewards">
+          <div class="section-heading"><h2>全收集纪念藏页</h2><button id="add-reward" type="button">＋ 添加稿件</button></div>
+          <p class="section-help">在调查簿的收藏进度中查看。可只填文字，稿件数量不限，留空时仅展示纪念标记。</p>
+          <div class="form-grid"><label>藏页标题<input data-path="rewards.title"></label><label>卷末寄语<textarea data-path="rewards.note"></textarea></label></div>
+          <div id="reward-editor"></div>
+        </section>
         <section class="editor-section" data-editor-section="credits">
           <div class="section-heading"><div><p>07</p><h2>感谢名单</h2></div></div>
           <p class="section-help">每行填写一个名字。游戏结束后会自动向上滚动。</p>
@@ -171,7 +202,8 @@
     </main>
 
     <div class="save-indicator" id="save-indicator">已保存在本机</div>
-    <script src="content.js?v=correspondence-1"></script>
-    <script src="editor.js?v=correspondence-1"></script>
+    <script src="content.js?v=research-7"></script>
+    <script src="progress.js?v=research-7"></script>
+    <script src="editor.js?v=research-7"></script>
   </body>
 </html>

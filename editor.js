@@ -1,4 +1,4 @@
-const DRAFT_KEY = "sonata-content-draft-v1";
+const DRAFT_KEY = Sonata.draftKey;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 let draft = loadDraft();
 let activeLocation = Object.keys(draft.locations)[0] || null;
@@ -23,10 +23,16 @@ function normalizeArtworkDisplay(value) {
 
 function loadDraft() {
   try {
-    const loaded = JSON.parse(localStorage.getItem(DRAFT_KEY)) || clone(window.SONATA_CONTENT);
+    const source = JSON.parse(localStorage.getItem(DRAFT_KEY) || localStorage.getItem(Sonata.legacyDraftKey) || "null");
+    return prepareDraft(source);
+  } catch { return clone(window.SONATA_CONTENT); }
+}
+
+function prepareDraft(source) {
+    const loaded = Sonata.content(window.SONATA_CONTENT,source);
     const defaultContent = window.SONATA_CONTENT;
-    const previousSchemaVersion = Number(loaded.schemaVersion || 1);
-    const usesLegacyMap = ["assets/weilan-empire-map.svg", "assets/weilan-empire-map.png"].includes(loaded.map?.artwork);
+    const previousSchemaVersion = Number(source?.schemaVersion || loaded.schemaVersion || 1);
+    const usesLegacyMap = previousSchemaVersion < 6 && ["assets/weilan-empire-map.svg", "assets/weilan-empire-map.png"].includes(loaded.map?.artwork);
     loaded.schemaVersion = defaultContent.schemaVersion || 2;
     if (loaded.subtitle === "遗失的和弦") loaded.subtitle = defaultContent.subtitle;
     loaded.prologue = { ...clone(window.SONATA_CONTENT.prologue), ...(loaded.prologue || {}) };
@@ -40,7 +46,7 @@ function loadDraft() {
     loaded.legend.correctedArtworkDisplay = normalizeArtworkDisplay(loaded.legend.correctedArtworkDisplay);
     loaded.map = { ...clone(window.SONATA_CONTENT.map || { artwork: "assets/weilan-mapgen4-187.webp", shroudOpacity: 0.62, defaultRevealRadius: 18 }), ...(loaded.map || {}) };
     if (usesLegacyMap) loaded.map = clone(defaultContent.map);
-    loaded.locations = { ...clone(defaultContent.locations || {}), ...(loaded.locations || {}) };
+    if (previousSchemaVersion < 7) loaded.locations = { ...clone(defaultContent.locations || {}), ...(loaded.locations || {}) };
     if (usesLegacyMap) {
       Object.entries(defaultContent.locations || {}).forEach(([id, defaults]) => {
         if (!loaded.locations[id]) return;
@@ -90,16 +96,19 @@ function loadDraft() {
     }
     delete loaded.timelineModules;
     return loaded;
-  }
-  catch { return clone(window.SONATA_CONTENT); }
 }
 
 function saveDraft() {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
+  catch {
+    document.querySelector(".privacy-note").textContent = "本机存储空间不足。请先生成更新文件保留修改。";
+    return false;
+  }
   const indicator = document.querySelector("#save-indicator");
   indicator.classList.add("is-visible");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => indicator.classList.remove("is-visible"), 1100);
+  return true;
 }
 
 function getPath(path) {
@@ -402,7 +411,7 @@ function renderHotspots() {
   scene.hotspots.forEach((spot, index) => {
     const row = document.createElement("div");
     row.className = "editor-card";
-    row.innerHTML = `<div class="card-head"><h3>调查点 ${index + 1}</h3><button class="remove-button" type="button">删除</button></div><div class="hotspot-row"><label>标题<input data-field="title" value="${escapeHtml(spot.title || "")}"></label><label>类型<select data-field="kind"><option value="key" ${spot.kind === "key" ? "selected" : ""}>关键</option><option value="optional" ${spot.kind !== "key" ? "selected" : ""}>补充</option></select></label><label>大小<input data-field="size" type="number" min="2" max="20" value="${spot.size || 7}"></label></div><label>调查簿简短摘要<textarea data-field="text">${escapeHtml(spot.text || "")}</textarea></label><label>完整记录配图文件名<input data-field="artwork" value="${escapeHtml(spot.artwork || "")}" placeholder="assets/clues/clue-01.jpg"></label><label>点开后的完整正文<textarea class="long-textarea" data-field="fullText">${escapeHtml(spot.fullText || spot.text || "")}</textarea></label><p class="section-help">坐标：${spot.x}% / ${spot.y}%　点击上方画面重新放置。配图与完整正文会显示在独立的调查记录纸页中。</p>`;
+    row.innerHTML = `<div class="card-head"><h3>调查点 ${index + 1}</h3><button class="remove-button" type="button">删除</button></div><div class="hotspot-row"><label>标题<input data-field="title" value="${escapeHtml(spot.title || "")}"></label><label>类型<select data-field="kind"><option value="key" ${spot.kind === "key" ? "selected" : ""}>关键</option><option value="optional" ${spot.kind === "optional" ? "selected" : ""}>补充</option>${activeLocation === "nameless-island" ? '<option value="final" '+(spot.kind === "final" ? 'selected' : '')+'>终章</option>' : ''}</select></label><label>大小<input data-field="size" type="number" min="2" max="20" value="${spot.size || 7}"></label></div><label>调查簿简短摘要<textarea data-field="text">${escapeHtml(spot.text || "")}</textarea></label><label>完整记录配图文件名<input data-field="artwork" value="${escapeHtml(spot.artwork || "")}" placeholder="assets/clues/clue-01.jpg"></label><label>点开后的完整正文<textarea class="long-textarea" data-field="fullText">${escapeHtml(spot.fullText || spot.text || "")}</textarea></label><p class="section-help">坐标：${spot.x}% / ${spot.y}%　点击上方画面重新放置。配图与完整正文会显示在独立的调查记录纸页中。</p>`;
     row.addEventListener("click", () => { activeHotspot = index; });
     row.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
       spot[input.dataset.field] = input.type === "number" ? Number(input.value) : input.value;
@@ -421,13 +430,37 @@ function renderTimelineEditor() {
     const card = document.createElement("section");
     card.className = "timeline-module-editor";
     module.evidenceIds ||= [];
-    card.innerHTML = `<div class="card-head"><h3>传闻 ${moduleIndex + 1}</h3><button class="remove-button" data-remove-module type="button">删除传闻</button></div><div class="form-grid"><label>模块名称<input data-module-field="title" value="${escapeHtml(module.title || "")}"></label><label class="full-width">传说正文中要点击的原句<textarea data-module-field="legendExcerpt" placeholder="从开场传说正文中复制一整句到这里">${escapeHtml(module.legendExcerpt || "")}</textarea><small>必须与传说正文完全一致。玩家点击这句话后，才会把它记为疑点。</small></label><label class="full-width">流传的错误说法<textarea data-module-field="rumor">${escapeHtml(module.rumor || "")}</textarea></label><label class="full-width">成功后显示的更正结论<textarea data-module-field="correction">${escapeHtml(module.correction || "")}</textarea></label></div><div class="card-head"><h3>能够反驳它的证据</h3></div><div class="evidence-picker">${clues.map((clue) => `<label><input type="checkbox" data-evidence-id="${escapeHtml(clue.id)}" ${module.evidenceIds.includes(clue.id) ? "checked" : ""}><span><b>${escapeHtml(clue.title || "未命名调查点")}</b><small>${escapeHtml(clue.id)}</small></span></label>`).join("") || "<p class=\"section-help\">请先在地点中新增调查点。</p>"}</div>`;
+    module.supportIds ||= [];
+    module.choices ||= ["", "", ""];
+    card.innerHTML = `<div class="card-head"><h3>传闻 ${moduleIndex + 1}</h3><button class="remove-button" data-remove-module type="button">删除传闻</button></div><div class="form-grid"><label>模块名称<input data-module-field="title" value="${escapeHtml(module.title || "")}"></label><label class="full-width">传说正文中要点击的原句<textarea data-module-field="legendExcerpt" placeholder="从开场传说正文中复制一整句到这里">${escapeHtml(module.legendExcerpt || "")}</textarea><small>必须与传说正文完全一致。玩家点击这句话后，才会把它记为疑点。</small></label><label class="full-width">流传的错误说法<textarea data-module-field="rumor">${escapeHtml(module.rumor || "")}</textarea></label><label class="full-width">成功后显示的更正结论<textarea data-module-field="correction">${escapeHtml(module.correction || "")}</textarea></label></div><div class="card-head"><h3>证据与旁证</h3></div>
+      <div class="relation-picker">${clues.filter(c=>c.kind !== "final").map(clue =>
+        `<label>${escapeHtml(clue.title)}<select data-relation="${escapeHtml(clue.id)}">
+          <option value="none">无关</option>
+          <option value="core" ${module.evidenceIds.includes(clue.id) ? "selected" : ""}>必需</option>
+          <option value="support" ${module.supportIds.includes(clue.id) ? "selected" : ""}>旁证</option>
+        </select></label>`).join("")}</div>
+      <div class="card-head"><h3>推理结论</h3></div>
+      <div class="form-grid">
+        ${[0,1,2].map(i => `<label>选项 ${i+1}<textarea data-choice="${i}">${escapeHtml(module.choices[i] || "")}</textarea></label>`).join("")}
+        <label>正确选项<select data-answer>${[0,1,2].map(i => `<option value="${i}" ${i === module.answer ? "selected" : ""}>选项 ${i+1}</option>`).join("")}</select></label>
+        <label>提交时所需核心条数<input type="number" data-module-field="requiredKeyClues" min="0" value="${Number(module.requiredKeyClues || 0)}"></label>
+      </div>`;
     card.querySelectorAll("[data-module-field]").forEach((input) => input.addEventListener("input", () => { module[input.dataset.moduleField] = input.type === "number" ? Number(input.value) : input.value; saveDraft(); }));
     card.querySelector("[data-remove-module]").addEventListener("click", () => { if (!confirm("确定删除这条传闻吗？")) return; draft.rumorModules.splice(moduleIndex, 1); saveDraft(); renderTimelineEditor(); });
-    card.querySelectorAll("[data-evidence-id]").forEach((input) => input.addEventListener("change", () => {
-      module.evidenceIds = [...card.querySelectorAll("[data-evidence-id]:checked")].map((item) => item.dataset.evidenceId);
+    card.querySelectorAll("[data-relation]").forEach(input => input.onchange = () => {
+      const ids = type => [...card.querySelectorAll("[data-relation]")].filter(x => x.value === type).map(x => x.dataset.relation);
+      module.evidenceIds = ids("core");
+      module.supportIds = ids("support");
       saveDraft();
-    }));
+    });
+    card.querySelectorAll("[data-choice]").forEach(input => input.oninput = () => {
+      module.choices[Number(input.dataset.choice)] = input.value;
+      saveDraft();
+    });
+    card.querySelector("[data-answer]").onchange = event => {
+      module.answer = Number(event.target.value);
+      saveDraft();
+    };
     container.appendChild(card);
   });
 }
@@ -488,7 +521,78 @@ function renderComicsEditor() {
   });
 }
 
-function normalizeTimeline() {}
+function configurationIssues(data) {
+  const issues = [];
+  const book = Sonata.create(data);
+  const keys = book.clues.filter(c => c.kind === "key");
+  if (keys.length !== book.quota) issues.push("核心条数与基本信息不一致");
+  if (data.rumorModules.length !== 3) issues.push("当前主线使用三则勘误");
+  for (const m of data.rumorModules) {
+    if (!m.legendExcerpt || !data.legend.body.includes(m.legendExcerpt)) issues.push(m.title + "的原句在传说中找不到");
+    if (!m.evidenceIds.length || m.evidenceIds.some(id => !keys.some(k => k.id === id))) issues.push(m.title + "的必需证据缺失或并非关键点");
+    if (m.choices.length !== 3 || m.choices.some(c=> !c.trim()) || !m.choices[m.answer]) issues.push(m.title + "的推理选项未填完整");
+    if (m.requiredKeyClues > keys.length) issues.push(m.title + "需要过多记录");
+  }
+  if (!book.clues.some(c => c.locationId === "nameless-island" && c.kind === "final")) issues.push("无名岛缺少终章记录");
+  if (book.reachable < keys.length || Object.values(data.locations).some(l => l.unlockType !== "anonymousMail" && l.requiredKeyClues > book.reachable))
+    issues.push("有地点的解锁条件无法达成");
+  if (Object.values(data.dream.hotspots).flat().some(p => p.requiredKeyClues > book.reachable))
+    issues.push("有梦境调查点的解锁条件无法达成");
+  return issues;
+}
+
+function renderGuidanceEditor() {
+  const container = document.querySelector("#guidance-editor");
+  const labels = ["目标标题","一级 · 研究方向","二级 · 调查范围","三级 · 资料特征"];
+  for (const [key,lines] of Object.entries(draft.guidance)) {
+    const section = document.createElement("details");
+    const title = document.createElement("summary");
+    title.textContent = window.SONATA_CONTENT.guidance[key]?.[0] || lines[0];
+    section.appendChild(title);
+    const grid = document.createElement("div");
+    grid.className = "form-grid";
+    lines.forEach((line,i) => {
+      const label = document.createElement("label");
+      label.textContent = labels[i];
+      const field = document.createElement(i === 0 ? "input" : "textarea");
+      field.value = line;
+      field.oninput = () => { lines[i] = field.value; saveDraft(); };
+      label.appendChild(field);
+      grid.appendChild(label);
+    });
+    section.appendChild(grid);
+    container.appendChild(section);
+  }
+}
+
+function renderRewardsEditor() {
+  const container = document.querySelector("#reward-editor");
+  container.replaceChildren();
+  draft.rewards.items.forEach((item,i) => {
+    const row = document.createElement("section");
+    row.className = "editor-card";
+    row.innerHTML = `<div class="card-head"><h3>稿件 ${i+1}</h3><button class="remove-button" type="button">移除稿件</button></div>
+      <div class="form-grid"><label>稿件标题<input data-field="title"></label>
+      <label>稿件图片文件名<input data-field="artwork" placeholder="assets/extras/01.webp"></label>
+      <label class="full-width">稿件说明<textarea data-field="text"></textarea></label></div>`;
+    row.querySelectorAll("[data-field]").forEach(field => {
+      field.value = item[field.dataset.field] || "";
+      field.oninput = () => { item[field.dataset.field] = field.value; saveDraft(); };
+    });
+    row.querySelector(".remove-button").onclick = () => {
+      if (!confirm("确定移除这份稿件的配置吗？")) return;
+      draft.rewards.items.splice(i,1);
+      saveDraft();
+      renderRewardsEditor();
+    };
+    container.appendChild(row);
+  });
+}
+document.querySelector("#add-reward").onclick = () => {
+  draft.rewards.items.push({title:"", artwork:"", text:""});
+  saveDraft();
+  renderRewardsEditor();
+};
 
 function renderHistoryEditor() {
   const container = document.querySelector("#history-editor");
@@ -538,7 +642,7 @@ function renderDreamEditor() {
   });
   container.querySelector("#add-dream-hotspot").addEventListener("click", () => {
     if (spots.length >= 2) return;
-    spots.push({ id: `dream-${form}-${Date.now()}`, x: 50, y: 50, requiredKeyClues: draft.dream.unlockAtKeyClues, title: "新梦境调查点", text: "在此填写梦境线索。" });
+    spots.push({ id: `dream-${form}-${Date.now()}`, x: 50, y: 50, requiredKeyClues: form === "white" ? draft.dream.secondFormRequiredKeyClues : draft.dream.unlockAtKeyClues, title: "新梦境调查点", text: "在此填写梦境线索。" });
     activeDreamHotspot = spots.length - 1; dreamPlacement = "hotspot"; saveDraft(); renderDreamEditor();
   });
   container.querySelectorAll("[data-dream-field]").forEach((input) => input.addEventListener("input", () => { spots[Number(input.dataset.dreamIndex)][input.dataset.dreamField] = input.type === "number" ? Number(input.value) : input.value; saveDraft(); }));
@@ -873,33 +977,79 @@ document.querySelector("#add-location").addEventListener("click", () => {
 });
 document.querySelector("#add-timeline-module").addEventListener("click", () => {
   const id = `module-${Date.now()}`;
-  draft.rumorModules.push({ id, title: "新传闻", legendExcerpt: "", rumor: "在此填写流传的错误说法。", correction: "在此填写更正后的结论。", requiredKeyClues: draft.keyClueGoal, evidenceIds: [] });
+  draft.rumorModules.push({ id, title: "新传闻", legendExcerpt: "", rumor: "在此填写流传的错误说法。", correction: "在此填写更正后的结论。", requiredKeyClues: draft.keyClueGoal, evidenceIds: [], supportIds: [], choices: ["","",""], answer: 0 });
   saveDraft(); renderTimelineEditor();
 });
 document.querySelector("#add-history").addEventListener("click", () => { draft.history.push({ title: "新段落", artwork: "", text: "在此填写复原后的完整故事正文。" }); saveDraft(); renderHistoryEditor(); });
 
 document.querySelector("#export-button").addEventListener("click", () => {
-  normalizeTimeline();
-  const text = `window.SONATA_CONTENT = ${JSON.stringify(draft, null, 2)};\n`;
+  const issues = configurationIssues(draft);
+  if (issues.length && !confirm(issues.join("\n") + "\n仍要导出这份未完成的草稿吗？")) return;
+  const text = Sonata.serialize(draft);
   const url = URL.createObjectURL(new Blob([text], { type: "text/javascript;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = "content.js";
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+const backupKey = DRAFT_KEY + "-before-import";
+const exchange = document.querySelector("#exchange-dialog");
+const contents = document.querySelector("#exchange-text");
+const applyImport = document.querySelector("#exchange-apply");
+const previousDraft = document.querySelector("#exchange-previous");
+const importInfo = document.querySelector("#exchange-info");
+function inspectImport() {
+  applyImport.disabled = true;
+  if (contents.value === Sonata.serialize(draft)) {
+    importInfo.textContent = "当前草稿。关闭窗口不会改变内容。";
+    return;
+  }
+  try {
+    const candidate = prepareDraft(Sonata.parseContent(contents.value));
+    const records = value => Array.isArray(value) && value.every(item => item && typeof item === "object");
+    if (!records(candidate.rumorModules) || !records(candidate.history) || !records(candidate.rewards.items)
+        || !Object.values(candidate.locations).every(l => records(l.scenes) && l.scenes.length && l.scenes.every(s => records(s.hotspots)))
+        || !["black","white"].every(k => records(candidate.dream.hotspots[k]))
+        || !Object.values(candidate.guidance).every(lines => Array.isArray(lines) && lines.length === 4)
+        || !Object.values(candidate.credits).every(Array.isArray))
+      throw Error("invalid");
+    const issues = configurationIssues(candidate);
+    importInfo.textContent = ["即将导入《" + candidate.title + "》，仅保留最近一次导入前的备份。", ...issues].join(" ");
+    applyImport.disabled = false;
+    return candidate;
+  } catch { importInfo.textContent = "无法识别内容。请使用完整的 content.js 或内容 JSON，当前草稿未改动。"; }
+}
+function showExchange(text) {
+  contents.value = text;
+  try { previousDraft.hidden = !localStorage.getItem(backupKey); } catch { previousDraft.hidden = true; }
+  inspectImport();
+  if (!exchange.open) exchange.showModal();
+}
+contents.oninput = inspectImport;
+document.querySelector("#exchange-button").onclick = () => showExchange(Sonata.serialize(draft));
+document.querySelector("#exchange-select").onclick = () => { contents.focus(); contents.select(); };
+document.querySelector("#exchange-close").onclick = () => exchange.close();
+previousDraft.onclick = () => showExchange(localStorage.getItem(backupKey));
+applyImport.onclick = () => {
+  const candidate = inspectImport();
+  if (!candidate) return;
+  try {
+    localStorage.setItem(backupKey, Sonata.serialize(draft));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(candidate));
+  } catch {
+    importInfo.textContent = "无法在本机保存备份或新稿。请先复制文本保留修改，当前草稿未替换。";
+    return;
+  }
+  location.reload();
+};
 document.querySelector("#import-button").addEventListener("click", () => document.querySelector("#import-file").click());
 document.querySelector("#import-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (!file) return;
-  try {
-    const raw = await file.text();
-    const json = raw.trim().startsWith("{") ? raw : raw.replace(/^\s*window\.SONATA_CONTENT\s*=\s*/, "").replace(/;\s*$/, "");
-    draft = JSON.parse(json);
-    activeLocation = Object.keys(draft.locations)[0] || null;
-    saveDraft();
-    location.reload();
-  } catch { alert("这个文件无法识别。请选择此前生成的 content.js 或内容 JSON 文件。"); }
+  try { showExchange(await file.text()); }
+  catch { alert("无法读取文件，当前草稿未改动。"); }
+  finally { event.target.value = ""; }
 });
 
 renderLegendImageLayouts();
@@ -908,3 +1058,6 @@ renderTimelineEditor();
 renderHistoryEditor();
 renderDreamEditor();
 renderComicsEditor();
+
+renderGuidanceEditor();
+renderRewardsEditor();
