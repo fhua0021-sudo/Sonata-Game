@@ -10,10 +10,10 @@
       content="《琴：仪式的和弦》——一场关于残缺乐谱与失落音乐史的探索。"
     />
     <title>琴：仪式的和弦</title>
-    <link rel="stylesheet" href="styles.css?v=folio-9" />
+    <link rel="stylesheet" href="styles.css?v=paper-10" />
     <script defer src="content.js?v=research-7"></script>
     <script defer src="progress.js?v=research-7"></script>
-    <script defer src="game.js?v=folio-9"></script>
+    <script defer src="game.js?v=paper-10"></script>
   </head>
   <body>
     <svg class="ornaments" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
@@ -88,7 +88,10 @@
             </header>
             <p class="prologue-date" id="mail-term">秋季学期 · 独立研究许可</p>
             <div class="letter-body" id="mail-body"></div>
-            <footer class="letter-signature"><span id="mail-signature">导师办公室</span><i aria-hidden="true"></i></footer>
+            <footer class="letter-signature">
+              <svg class="blind-seal" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg>
+              <span id="mail-signature">导师办公室</span><i aria-hidden="true"></i>
+            </footer>
             <div class="letter-action">
               <small>审批结果：同意立项</small>
               <button class="text-button" id="open-legend" type="button">查阅所附传说</button>
@@ -105,7 +108,14 @@
           <div class="legend-copy">
             <p class="legend-eyebrow" id="legend-eyebrow">A LEGEND PASSED DOWN</p>
             <h2 id="legend-title">关于“琴”的传说</h2>
-            <div class="legend-rule" aria-hidden="true"><i></i><b>✦</b><i></i></div>
+            <div class="legend-rule" aria-hidden="true">
+              <i></i>
+              <svg width="94" height="20" viewBox="0 0 94 20" fill="none" stroke="currentColor">
+                <path d="M1 10H14Q28 10 31 4Q32 12 19 10C31 11 34 17 39 11L47 3L55 11C60 17 63 11 75 10Q62 12 63 4Q66 10 80 10H93"/>
+                <path d="M42 13L47 18L52 13M47 7L49 10L47 13L45 10Z" fill="currentColor"/>
+              </svg>
+              <i></i>
+            </div>
             <p class="legend-search-prompt">点击你认为需要核对的字句。疑点判断可以随时继续。</p>
             <div class="legend-body" id="legend-body"></div>
             <p class="legend-note" id="legend-note">这只是流传下来的说法。你的调查将从核对它开始。</p>
@@ -264,7 +274,10 @@
               <div><dt>归档状态</dt><dd id="archived-letter-status">个人研究资料</dd></div>
             </dl>
             <div class="archived-letter-body" id="archived-letter-body"></div>
-            <footer class="archived-letter-signature"><span id="archived-letter-signature"></span><i aria-hidden="true"></i></footer>
+            <footer class="archived-letter-signature">
+              <svg class="blind-seal" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg>
+              <span id="archived-letter-signature"></span><i aria-hidden="true"></i>
+            </footer>
             <button class="secondary-button" id="mentor-ask" type="button" hidden>向导师请教</button>
             <button class="primary-button light archived-letter-action" id="archived-letter-action" type="button" hidden>依照来信查看地图</button>
           </article>
