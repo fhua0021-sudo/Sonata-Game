@@ -111,7 +111,7 @@ function syncBackgroundMusic() {
   });
 }
 
-function playInkScratch(duration = 0.09, volume = 0.055) {
+function playInkScratch(duration = 0.09, volume = 0.055, pageTurn = false) {
   if (!state.sound) return;
   ensureAudio();
   if (!audioContext) return;
@@ -121,7 +121,8 @@ function playInkScratch(duration = 0.09, volume = 0.055) {
   const samples = buffer.getChannelData(0);
   let last = 0;
   for (let index = 0; index < frameCount; index += 1) {
-    const envelope = Math.sin((index / frameCount) * Math.PI);
+    const t = index / frameCount;
+    const envelope = Math.sin(t * Math.PI) * (pageTurn ? .72 + .28 * Math.cos(10 * t) : 1);
     last = last * 0.28 + (Math.random() * 2 - 1) * 0.72;
     samples[index] = last * envelope;
   }
@@ -131,10 +132,11 @@ function playInkScratch(duration = 0.09, volume = 0.055) {
   const gain = audioContext.createGain();
   source.buffer = buffer;
   highpass.type = "highpass";
-  highpass.frequency.setValueAtTime(520, now);
+  highpass.frequency.setValueAtTime(pageTurn ? 280 : 520, now);
   bandpass.type = "bandpass";
-  bandpass.frequency.setValueAtTime(1850, now);
-  bandpass.frequency.linearRampToValueAtTime(2350, now + duration);
+  bandpass.frequency.setValueAtTime(pageTurn ? 930 : 1850, now);
+  if (pageTurn) bandpass.frequency.linearRampToValueAtTime(3100, now + duration * .38);
+  bandpass.frequency.linearRampToValueAtTime(pageTurn ? 1250 : 2350, now + duration);
   bandpass.Q.setValueAtTime(0.38, now);
   gain.gain.setValueAtTime(0.0001, now);
   gain.gain.linearRampToValueAtTime(volume, now + 0.006);
@@ -142,6 +144,15 @@ function playInkScratch(duration = 0.09, volume = 0.055) {
   source.connect(highpass).connect(bandpass).connect(gain).connect(audioContext.destination);
   source.start(now);
   source.stop(now + duration + 0.01);
+}
+
+function turnLeaf(element, backwards = false) {
+  if (state.reduceMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element.animate?.([
+    { opacity: .68, transformOrigin: backwards ? "right" : "left",
+      transform: "perspective(1100px) rotateY(" + (backwards ? -5 : 5) + "deg)" },
+    { opacity: 1, transformOrigin: backwards ? "right" : "left", transform: "none" }
+  ], { duration: 240, easing: "ease-out" });
 }
 
 function stopActiveTone() {
@@ -616,6 +627,7 @@ function updateCurrentObjective() {
 
 function askMentor() {
   if (!state.introComplete) return;
+  $(".archived-letter-page").classList.remove("anonymous-letter");
   const { key, lines } = research();
   const level = Math.min(3, (Number(state.advice[key]) || 0) + 1);
   state.advice[key] = level;
@@ -641,6 +653,7 @@ function openArchivedLetter(letterId) {
   if (!isLetterAvailable(letterId)) return;
   const letter = getArchivedLetter(letterId);
   if (!letter) return;
+  $(".archived-letter-page").classList.toggle("anonymous-letter", letterId === "anonymous");
   const firstRead = !state.readLetters.includes(letterId);
   if (firstRead) state.readLetters.push(letterId);
   if (firstRead) saveState();
@@ -907,6 +920,15 @@ function openScene(locationId, sceneIndex = 0) {
   document.body.classList.add("custom-cursor-active");
 }
 
+// A document keeps its paper when moved from the scene to a record or an exhibit.
+// Use stable IDs, so an author can change titles without changing the material.
+const paperById = new Map([
+  ["archive-letter", "note"], ["archive-review", "newsprint"],
+  ["theatre-program", "programme"], ["theatre-score", "worn"],
+  ["cemetery-route", "ledger"], ["archive-ledger", "ledger"],
+  ["refuge-cache", "worn"]
+]);
+
 function discoverClue(clue, button) {
   if (!sceneLayer.classList.contains("is-open") || currentLocation !== clue.locationId || !isLocationUnlocked(currentLocation) || !button.isConnected) return;
   clearToast();
@@ -925,6 +947,7 @@ function discoverClue(clue, button) {
   $("#island-to-history").textContent = state.investigationComplete ? "重读复原稿 →" : "结束调查 →";
   $("#island-detail").hidden = clue.kind !== "final";
   $("#island-detail").onclick = () => openClueDetail(clue.id);
+  clueCard.dataset.paper = paperById.get(clue.id) || "archive";
   clueCard.inert = false;
   clueCard.scrollTop = 0;
   document.querySelector("#clue-title").textContent = clue.title;
@@ -1075,6 +1098,7 @@ function renderReward() {
 function openClueDetail(clueId) {
   const clue = getFoundClues().find((item) => item.id === clueId);
   if (!clue) return;
+  $(".clue-detail-page").dataset.paper = paperById.get(clue.id) || "archive";
   const notes = $("#notebook-panel");
   notebookReturn = notes.classList.contains("is-open")
     ? { query: $("#note-search").value, top: notes.scrollTop, clueId } : null;
@@ -1247,6 +1271,7 @@ function renderTimeline() {
     if (locked || ((reasoning || solved) && !selected.includes(clue.id))) continue;
     const card = document.createElement("button");
     card.className = "evidence-card";
+    card.dataset.paper = paperById.get(clue.id) || "archive";
     card.disabled = solved || reasoning;
     const checked = selected.includes(clue.id);
     card.classList.toggle("is-selected", checked);
@@ -1580,12 +1605,14 @@ function renderComics() {
 function choosePage(index) {
   const page = getComicPages()[index];
   if (!page || !unlockedPages().includes(page)) return;
+  const backwards = index < activeComicIndex;
   activeComicIndex = index;
   state.activePage = page.id;
   state.continuous = false;
   saveState();
   renderComics();
   $("#comic-panel").scrollTop = 0;
+  turnLeaf($("#comic-figure"), backwards);
 }
 function renderHistory() {
   if (!progress.historyOpen) return;
@@ -1818,7 +1845,11 @@ document.querySelectorAll(".panel-close").forEach((button) => button.addEventLis
   closePanels();
   if (waking) showFlip();
 }));
-document.querySelectorAll("[data-note-tab]").forEach((button) => button.onclick = () => renderNotebook(button.dataset.noteTab));
+document.querySelectorAll("[data-note-tab]").forEach((button) => button.onclick = () => {
+  if (button.classList.contains("is-current")) return;
+  renderNotebook(button.dataset.noteTab);
+  turnLeaf($("#notebook-content"));
+});
 $("#clue-detail-back").onclick = () => {
   openPanel("notebook-panel");
   if (!notebookReturn) return;
@@ -1954,6 +1985,15 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("#cover-sound, #sound-toggle, #settings-sound")) syncBackgroundMusic();
   const interactive = event.target.closest("button, a");
   if (!interactive || interactive.disabled || interactive.matches(".hotspot, .dream-hotspot, .legend-claim")) return;
+  if (interactive.matches(`
+    #open-mail, #open-legend, #header-open-legend, #open-publication-legend,
+    [data-resource-legend], [data-letter-id], [data-clue-record], [data-note-tab]:not(.is-current),
+    #comic-prev, #comic-next, #comic-page-strip button, #comic-resume, #comic-to-history,
+    #timeline-history, [data-read-history], #next-errata
+  `)) {
+    playInkScratch(.27, .042, true);
+    return;
+  }
   playInkScratch();
 }, true);
 

@@ -1478,3 +1478,173 @@ body.reduce-motion *::after { animation-duration: .01ms !important; transition-d
   .index-search #note-search { font-size:14px; }
   .panel-page #comic-progress { font-size:12px; }
 }
+
+/* Paper is printed behind the content, never composited over illustrations.
+   Only an open document uses the shared, seamless transparent grain. */
+:is(.mail-inbox,.mentor-letter,.legend-copy,.panel-page,.clue-card,.evidence-card,.comic-placeholder) {
+  --grain:url("assets/paper-grain.png");
+  --stock:#f1ebda;
+  --veil:#f8f4e745;
+  --tooth:288px;
+  --marks:none;
+  --edge:linear-gradient(106deg,#fffefa40,transparent 30%,#9a6c2510);
+}
+#game :is(.prologue-screen.is-active .mail-inbox,.mentor-letter.is-open,.legend-screen.is-active .legend-copy,
+          .panel-layer.is-open .panel-page,.clue-card.is-open,.panel-layer.is-open .evidence-card,
+          .panel-layer.is-open .comic-placeholder) {
+  --sheet:var(--stock);
+  background-color:var(--stock);
+  background-image:var(--selection,none),var(--marks),linear-gradient(var(--veil),var(--veil)),var(--grain),var(--edge);
+  background-size:auto,auto,auto,var(--tooth) var(--tooth),auto;
+}
+:is(.is-active .letter-action,.is-active .legend-actions,.is-open .panel-page .page-header,.is-open .notebook-tabs,
+    .is-open .reader-tools,.is-open .errata-tools) {
+  background-image:linear-gradient(var(--veil),var(--veil)),var(--grain);
+  background-size:auto,var(--tooth) var(--tooth);
+}
+
+/* Folded ivory stationery and blind impression. */
+.mail-inbox,.mentor-letter,.archived-letter-page {
+  --stock:#f5efdf;
+  --veil:#fff9eb42;
+  --marks:repeating-linear-gradient(90deg,#97723908 0 1px,transparent 1px 4px);
+  --edge:linear-gradient(153deg,#ffffff7a,transparent 60%,#ab7a3718);
+}
+.mail-shell {
+  box-shadow:0 2px #cbbfa4,0 3px #f7f1df,0 5px #a69a7f,0 7px #eee3c9,0 24px 64px #0007;
+}
+.mail-inbox::before { border-color:#b2976559; outline:1px solid #fffdf5a6; outline-offset:1px; }
+.mail-seal { filter:drop-shadow(0 1px 0 #fff) drop-shadow(0 2px 1px #91683729); }
+.mail-inbox h2,.legend-copy h2,.panel-page .page-header h2 { text-shadow:0 1px #fffaf2ad; }
+.mentor-letter,.archived-letter-page {
+  --edge:linear-gradient(179deg,transparent 46%,#a1794809 49%,#8162381f 49.9%,#fffdf595 50.1%,transparent 52%);
+}
+.blind-seal {
+  width:68px; flex:none; margin-right:auto; color:#998456ad; transform:rotate(-9deg);
+  filter:drop-shadow(0 1px 0 #fffef5) drop-shadow(0 -1px 0 #85683b20);
+}
+.anonymous-letter {
+  --stock:#e7ddc3;
+  --veil:#f6ebd632;
+  --marks:linear-gradient(88deg,#71471c17,transparent 7%,transparent 97%,#65431b26);
+}
+.anonymous-letter .blind-seal,.anonymous-letter .archived-letter-signature i { display:none; }
+
+/* A cloth-bound volume with a darkened gutter and a fine gilded rule. */
+.legend-copy,.history-sheet {
+  --stock:#eee1c4;
+  --veil:#fff3ce2e;
+  --marks:linear-gradient(90deg,#66451e42,transparent 6px,#fff4c449 10px,#7344161a 14px,transparent 30px,
+    transparent calc(100% - 13px),#94663117 calc(100% - 4px),#693b162d);
+  --edge:radial-gradient(ellipse at 47% 36%,#fffbee70,transparent 68%,#aa712323 98%),
+    radial-gradient(ellipse at 101% 4%,#a3672919,transparent 34%),
+    radial-gradient(ellipse at 8% 94%,#b47d3c27,transparent 20%);
+}
+.legend-copy { position:relative; }
+.legend-copy::before {
+  content:""; position:absolute; pointer-events:none; inset:12px 10px 8px 17px;
+  border:1px solid #99763e52; outline:1px solid #fff4d963; outline-offset:1px;
+}
+.legend-page { box-shadow:-3px 1px #847051,2px 1px #a3916f,4px 2px #e6d5ad,7px 3px #796440,0 25px 64px #0007; }
+.legend-rule i { background:linear-gradient(90deg,#98714033,#98714099); }
+.legend-rule i:last-child { transform:rotate(180deg); }
+.legend-rule svg { flex:none; }
+.legend-eyebrow,.legend-search-prompt,.legend-note { color:#6b543a; }
+.legend-page .legend-ink-char:nth-child(4n)::after { height:2.5px; }
+.legend-page .legend-ink-char:nth-child(5n+1)::after { height:1.6px; }
+.legend-page .legend-claim.is-judged { color:#632e29; }
+.legend-page .legend-claim.is-judged::after {
+  display:inline-block; margin-left:.6em; padding:2px 5px; line-height:1.12;
+  color:#91443b; border:1px solid #944e46ab; border-radius:2px; transform:rotate(-5deg);
+}
+.legend-page .legend-actions { margin-bottom:13px; }
+.history-sheet { --stock:#f1e7cf; --veil:#fff9eb26; }
+.history-sheet .history-block { border-bottom:3px double #8c693533; }
+.history-sheet .history-copy h3::before { content:"✦"; color:#997646; margin-right:.75em; font-size:14px; }
+
+/* Clean writing paper, stitched down the left margin. */
+.notebook-page,.timeline-page {
+  --stock:#f0ead9;
+  --veil:#fffced50;
+  --spine:clamp(7px,1.7vw,24px);
+  --marks:linear-gradient(90deg,transparent var(--spine),#a5544742 var(--spine) calc(var(--spine) + 1px),transparent calc(var(--spine) + 1px));
+  --edge:linear-gradient(90deg,#85633521,transparent var(--spine));
+}
+.notebook-page .record-group > h3,.history-copy h3 { text-shadow:0 1px #fff9ed; }
+.notebook-page .record-entry { border-top:1px solid #697f8a38; }
+.timeline-page .rumor-statement.is-corrected { text-decoration-color:#913f37bf; }
+.timeline-page .correction-result {
+  position:relative; border-left:2px solid #813a32; background:#fffae769;
+  box-shadow:0 2px 4px #6849160f; padding:18px 20px;
+}
+.timeline-page .correction-result span {
+  display:inline-block; color:#843931; border:3px double #944139a6;
+  padding:4px 9px; margin-bottom:4px; transform:rotate(-2deg); font-size:12px; letter-spacing:.11em;
+}
+
+/* Stock identity is independent of the clue's value or solution. */
+[data-paper] {
+  --stock:#f4efdd; --veil:#fffaf32b; --trim:#967746;
+  --edge:linear-gradient(120deg,#fffbef41,transparent 67%,#ae88521c);
+}
+[data-paper="ledger"] {
+  --stock:#e9e8d7; --trim:#657067;
+  --marks:repeating-linear-gradient(0deg,#46728518 0 1px,transparent 1px 29px);
+}
+[data-paper="note"] {
+  --stock:#f6ebc9; --trim:#a37d49;
+  --marks:linear-gradient(176deg,transparent 47%,#9860291a 49.8%,#fff9dc99 50.2%,transparent 53%);
+  --edge:linear-gradient(122deg,#fffdea59,transparent 60%,#bb8d3928);
+}
+[data-paper="newsprint"] {
+  --stock:#e1dfd0; --trim:#535449; --veil:#faf3de0c; --tooth:242px;
+  --marks:repeating-linear-gradient(0deg,#433d300b 0 1px,transparent 1px 3px);
+}
+[data-paper="programme"] {
+  --stock:#f4e2ca; --trim:#874438;
+  --marks:linear-gradient(90deg,#bd8b4e25,transparent 20%,transparent 80%,#bd8b4e25);
+}
+[data-paper="worn"] {
+  --stock:#e7d6b5; --trim:#755037; --veil:#e7d4ad36;
+  --edge:radial-gradient(ellipse at 95% -5%,#78421238,transparent 34%),
+    radial-gradient(ellipse at -8% 97%,#7445142b,transparent 42%),
+    linear-gradient(82deg,#7f4e2314,transparent 18%,#e1b97624);
+}
+#scene-layer .clue-card[data-paper] { border-top-color:var(--trim); }
+.clue-detail-page[data-paper] .page-header { border-bottom:3px double var(--trim); }
+#clue-card[data-paper="programme"],.evidence-card[data-paper="programme"] {
+  outline:1px solid #ab774974; outline-offset:-6px;
+}
+#clue-card[data-paper="newsprint"] h3,.evidence-card[data-paper="newsprint"] h3 {
+  font-weight:600; border-bottom:3px double #514d41a1; padding-bottom:6px;
+}
+.timeline-page .evidence-card { box-shadow:0 2px 2px #4d350c10; }
+.timeline-page .evidence-card.is-selected {
+  --selection:linear-gradient(#823d3312,#823d3312);
+  box-shadow:inset 3px 0 #844138,0 1px 4px #6139261c;
+}
+.timeline-page .evidence-card p { color:#484236; }
+.timeline-page .evidence-card small { color:#654f34; }
+
+/* Neutral print stock under the artwork. */
+.comic-page { --stock:#f3eee3; --veil:#fffdf699; }
+.comic-placeholder {
+  --stock:#decfb2; --veil:#fffae627;
+  --edge:radial-gradient(ellipse,#efe6d17d,#a2885e22);
+}
+@media(max-width:760px) {
+  .legend-copy,.history-sheet { --marks:linear-gradient(90deg,#73521b27,transparent 12px); }
+  .legend-copy::before { inset:8px; }
+  .legend-page .legend-actions { margin-bottom:9px; }
+  .legend-page .legend-copy { padding-top:28px; }
+  .blind-seal { width:56px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.reduce-motion) :is(.legend-screen.is-active .legend-page,.panel-layer.is-open .panel-page:not(.history-sheet)) {
+    animation:leaf-settle .26s ease-out;
+  }
+}
+@keyframes leaf-settle {
+  from { opacity:.76; transform:translateY(5px); }
+  to { opacity:1; transform:none; }
+}
