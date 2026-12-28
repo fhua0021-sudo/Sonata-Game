@@ -10,35 +10,69 @@
       content="《琴：仪式的和弦》——一场关于残缺乐谱与失落音乐史的探索。"
     />
     <title>琴：仪式的和弦</title>
-    <link rel="stylesheet" href="styles.css?v=lazy-8" />
+    <link rel="stylesheet" href="styles.css?v=folio-9" />
     <script defer src="content.js?v=research-7"></script>
     <script defer src="progress.js?v=research-7"></script>
-    <script defer src="game.js?v=lazy-8"></script>
+    <script defer src="game.js?v=folio-9"></script>
   </head>
   <body>
+    <svg class="ornaments" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <path id="spark" fill="currentColor" d="M0-7Q.8-1 5 0Q.8 1 0 7Q-.8 1-5 0Q-.8-1 0-7"/>
+        <path id="bow" d="M52 87C22 73 33 48 43 39C52 30 41 20 34 29C28 37 39 41 40 33M51 82C29 66 42 51 44 45Q48 37 41 29M54 91Q28 85 28 58M34 29Q23 39 28 52"/>
+        <g id="lyre" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round">
+          <circle cx="60" cy="60" r="54" opacity=".32" stroke-width=".7"/>
+          <circle cx="60" cy="60" r="50" opacity=".6" stroke-width="1.1" stroke-dasharray=".3 5.94"/>
+          <use href="#bow"/><use href="#bow" transform="translate(120) scale(-1 1)"/>
+          <path d="M38 47H82M40 50H80M44 74Q60 84 76 74M50 87Q60 82 70 87M50 90H70L75 95H45Z"/>
+          <path stroke-width="1" d="M48 44V76M52 43V78M56 42V79M60 39V79M64 42V79M68 43V78M72 44V76M60 10V18M60 33V36"/>
+          <use href="#spark" x="60" y="25"/><use href="#spark" x="6" y="60"/><use href="#spark" x="114" y="60"/>
+        </g>
+        <linearGradient id="filament"><stop stop-color="#a58b58" stop-opacity=".6"/><stop offset=".21" stop-color="#f8d58e" stop-opacity=".55"/><stop offset=".42" stop-color="#b8915b" stop-opacity=".04"/><stop offset=".58" stop-color="#b8915b" stop-opacity=".04"/><stop offset=".79" stop-color="#f8d58e" stop-opacity=".55"/><stop offset="1" stop-color="#a58b58" stop-opacity=".6"/></linearGradient>
+      </defs>
+    </svg>
     <main id="game" aria-live="polite">
       <section class="screen opening-screen is-active" id="opening" aria-labelledby="game-title">
         <div class="opening-grain" aria-hidden="true"></div>
-        <div class="opening-score" aria-hidden="true">
-          <i></i><i></i><i></i><i></i><i></i>
-          <b class="score-mark score-mark-one">♪</b>
-          <b class="score-mark score-mark-two">♩</b>
-        </div>
+        <svg class="strings" viewBox="0 0 1200 420" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="url(#filament)" stroke-width=".85" fill="none">
+            <path d="M-20 140 C230 470 255 25 600 210 S950 420 1220 92"/>
+            <path d="M-20 157 C230 447 255 48 600 210 S950 397 1220 113"/>
+            <path d="M-20 174 C230 424 255 71 600 210 S950 374 1220 134"/>
+            <path d="M-20 191 C230 401 255 94 600 210 S950 351 1220 155"/>
+            <path d="M-20 208 C230 378 255 117 600 210 S950 328 1220 176"/>
+            <path d="M-20 225 C230 355 255 140 600 210 S950 305 1220 197"/>
+            <path d="M-20 242 C230 332 255 163 600 210 S950 282 1220 218"/>
+            <path d="M-20 259 C230 309 255 186 600 210 S950 259 1220 239"/>
+            <path d="M-20 276 C230 286 255 209 600 210 S950 236 1220 260"/>
+            <path d="M-20 293 C230 263 255 232 600 210 S950 213 1220 281"/>
+            <path d="M-20 310 C230 240 255 255 600 210 S950 190 1220 302"/>
+          </g>
+        </svg>
+        <button id="cover-sound" type="button" aria-label="关闭声音">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9H7L12 5V19L7 15H3Z"/><path class="sound-on" d="M16 9Q19 12 16 15M19 6Q25 12 19 18"/><path class="sound-off" d="M16 10L21 15M16 15L21 10"/>
+          </svg>
+        </button>
         <div class="opening-copy">
+          <svg class="lyre" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg>
           <p class="eyebrow">一份未完成的音乐史调查</p>
           <h1 id="game-title">琴</h1>
           <p class="subtitle" id="game-subtitle">仪式的和弦</p>
-          <p class="sound-hint">建议使用电脑并开启声音体验</p>
+
           <button class="primary-button" id="start-game" type="button">开始调查</button>
           <button class="text-button" id="new-game" type="button" hidden>新游戏</button>
+          <p class="sound-hint">建议佩戴耳机体验</p>
         </div>
       </section>
 
       <section class="screen prologue-screen" id="prologue" aria-label="调查缘起">
         <div class="mail-shell" id="mail-shell">
           <section class="mail-inbox" id="mail-inbox" aria-labelledby="mail-notice-title">
-            <div class="mail-seal" aria-hidden="true">1</div>
-            <p class="mail-kicker">UNREAD CORRESPONDENCE</p>
+            <svg class="mail-seal" aria-hidden="true" viewBox="0 0 84 56" fill="none" stroke="currentColor">
+              <path d="M2 3H82V53H2ZM2 3L42 32L82 3M2 53L32 25M82 53L52 25"/><circle cx="42" cy="32" r="10" fill="#783e39"/><circle cx="42" cy="32" r="8" stroke="#dabd82"/><use href="#spark" x="42" y="32" color="#f2deb5" stroke="none"/>
+            </svg>
+            <p class="mail-kicker">未读来信　／　01</p>
             <h2 id="mail-notice-title">你收到了一封导师邮件</h2>
             <dl class="mail-summary">
               <div><dt>发件人</dt><dd id="mail-summary-sender">音乐史系导师</dd></div>
@@ -49,8 +83,8 @@
 
           <article class="mentor-letter" id="mentor-letter" aria-hidden="true">
             <header class="letter-header">
-              <div><p>FROM</p><strong id="mail-sender">音乐史系导师</strong></div>
-              <div><p>SUBJECT</p><strong id="mail-subject">关于你提交的研究申请</strong></div>
+              <div><p>发件人</p><strong id="mail-sender">音乐史系导师</strong></div>
+              <div><p>主题</p><strong id="mail-subject">关于你提交的研究申请</strong></div>
             </header>
             <p class="prologue-date" id="mail-term">秋季学期 · 独立研究许可</p>
             <div class="letter-body" id="mail-body"></div>
@@ -71,12 +105,14 @@
           <div class="legend-copy">
             <p class="legend-eyebrow" id="legend-eyebrow">A LEGEND PASSED DOWN</p>
             <h2 id="legend-title">关于“琴”的传说</h2>
-            <div class="legend-rule" aria-hidden="true"><i></i><b>♪</b><i></i></div>
+            <div class="legend-rule" aria-hidden="true"><i></i><b>✦</b><i></i></div>
             <p class="legend-search-prompt">点击你认为需要核对的字句。疑点判断可以随时继续。</p>
             <div class="legend-body" id="legend-body"></div>
-            <p class="legend-search-status" id="legend-search-status" aria-live="polite"></p>
             <p class="legend-note" id="legend-note">这只是流传下来的说法。你的调查将从核对它开始。</p>
-            <button class="text-button" id="enter-map" type="button">记下传说，开始调查</button>
+            <footer class="legend-actions">
+              <p class="legend-search-status" id="legend-search-status" aria-live="polite"></p>
+              <button class="text-button" id="enter-map" type="button">记下传说，开始调查</button>
+            </footer>
           </div>
         </article>
       </section>
@@ -142,16 +178,17 @@
               <p id="scene-location-label">调查地点</p>
               <h2 id="scene-title">场景标题</h2>
             </div>
-            <div class="scene-header-actions"><button id="scene-prev" type="button" aria-label="上一幅场景">‹</button><span id="scene-page">1 / 1</span><button id="scene-next" type="button" aria-label="下一幅场景">›</button><button class="observe-button" id="observe-toggle" type="button">观察模式</button></div>
+            <div class="scene-header-actions"><button id="scene-prev" type="button" aria-label="上一幅场景">‹</button><span id="scene-page">1 / 1</span><button id="scene-next" type="button" aria-label="下一幅场景">›</button><button class="observe-button" aria-pressed="false" id="observe-toggle" type="button">观察模式</button></div>
           </header>
           <div class="scene-stage" id="scene-stage">
             <div class="scene-art" id="scene-art">
               <div class="scene-placeholder" id="scene-placeholder">
-                <span>SCENE ARTWORK</span>
-                <b>此处替换为完整场景稿件</b>
+                <svg class="lyre" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg>
+                <span>开启观察模式，寻找线索</span>
               </div>
               <div id="hotspot-layer"></div>
             </div>
+            <span id="scene-progress" aria-live="polite"></span>
             <div class="zoom-controls" aria-label="图像缩放">
               <button type="button" id="zoom-out" aria-label="缩小">−</button>
               <span id="zoom-value">100%</span>
@@ -186,11 +223,15 @@
         <section class="panel-layer" id="notebook-panel" aria-hidden="true">
           <div class="panel-page notebook-page">
             <header class="page-header"><div><p>RESEARCH NOTES</p><h2>调查簿</h2></div><button class="panel-close" type="button">返回地图</button></header>
-            <div class="notebook-tabs" role="tablist">
+            <div class="notebook-tabs" role="group" aria-label="调查簿分类">
               <button class="is-current" data-note-tab="records" type="button">调查记录</button>
               <button data-note-tab="history" type="button">已更正传闻</button>
               <button data-note-tab="dreams" type="button">梦境记录</button>
               <button data-note-tab="collection" type="button">收藏进度</button>
+            </div>
+            <div class="index-search" hidden>
+              <input type="search" id="note-search" placeholder="搜索地点、标题或记录内容" aria-label="搜索调查记录" autocomplete="off" />
+              <span id="note-count" aria-live="polite"></span>
             </div>
             <div class="notebook-content" id="notebook-content"></div>
           </div>
@@ -248,7 +289,6 @@
                 </div>
               </div>
             </section>
-            <div class="timeline-section-heading"><span>ERRATA</span><h3>传闻勘误</h3></div>
             <div class="errata-readiness" id="errata-readiness">
               <div><span>矛盾判断</span><b id="errata-judgment-progress">0 / 3</b></div>
               <div><span>关键线索</span><b id="errata-evidence-progress">0 / 5</b></div>
@@ -259,16 +299,19 @@
             <blockquote class="rumor-statement" id="rumor-statement"></blockquote>
             <div class="timeline-cards" id="timeline-cards" aria-label="已收集的证据"></div>
             <fieldset id="conclusion-options" hidden></fieldset>
-            <p id="errata-feedback" role="status"></p>
             <div class="correction-result" id="correction-result" hidden></div>
-            <div class="timeline-actions">
-              <button class="secondary-button" id="next-errata" type="button" hidden>下一则勘误</button>
-              <button class="secondary-button" id="timeline-rest" type="button" hidden>休息片刻</button>
-              <button class="secondary-button" id="timeline-comics" type="button" hidden>连续阅读漫画</button>
-              <button class="primary-button light" id="timeline-history" type="button" hidden>阅读复原稿</button>
-              <button class="secondary-button" id="timeline-hint" type="button">调查提示</button>
-              <button class="primary-button light" id="timeline-submit" type="button">提交证据</button>
-            </div>
+            <footer class="errata-tools">
+              <p id="errata-feedback" role="status"></p>
+              <div class="timeline-actions">
+                <span id="selection-count" aria-live="polite"></span>
+                <button class="secondary-button" id="next-errata" type="button" hidden>下一则勘误</button>
+                <button class="secondary-button" id="timeline-rest" type="button" hidden>休息片刻</button>
+                <button class="secondary-button" id="timeline-comics" type="button" hidden>连续阅读漫画</button>
+                <button class="primary-button light" id="timeline-history" type="button" hidden>阅读复原稿</button>
+                <button class="secondary-button" id="timeline-hint" type="button">调查提示</button>
+                <button class="primary-button light" id="timeline-submit" type="button">提交证据</button>
+              </div>
+            </footer>
           </div>
         </section>
 
@@ -278,7 +321,7 @@
             <div class="comic-reader" id="comic-reader">
               <figure class="comic-figure" id="comic-figure">
                 <img id="comic-image" decoding="async" alt="" hidden />
-                <div class="comic-placeholder" id="comic-placeholder"><span>COMIC PAGE</span><b>此处替换为黑白漫画页</b></div>
+                <div class="comic-placeholder" id="comic-placeholder"><svg class="lyre" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg><b>图像残页</b></div>
               </figure>
               <div class="comic-copy"><span id="comic-page-count">1 / 5</span><h3 id="comic-page-title">残页一</h3><p id="comic-caption"></p></div>
               <button id="comic-enlarge" class="record-link" type="button" hidden>放大本页 →</button>
@@ -288,19 +331,21 @@
               </div>
               <nav class="comic-page-strip" id="comic-page-strip" aria-label="漫画页码"></nav>
             </div>
-            <div class="comic-continuous" id="comic-continuous" hidden></div>
-            <button class="secondary-button comic-view-switch" id="comic-resume" type="button" hidden></button>
-            <p class="comic-progress" id="comic-progress" aria-live="polite"></p>
-            <button class="secondary-button comic-view-switch" id="comic-continuous-toggle" type="button" hidden>连续阅读</button>
-            <button class="primary-button light comic-history-button" id="comic-to-history" type="button" hidden>继续阅读完整历史</button>
+            <div class="comic-continuous" id="comic-continuous" role="region" tabindex="0" aria-label="漫画连读" hidden></div>
+            <div class="reader-tools">
+              <button class="secondary-button comic-view-switch" id="comic-resume" type="button" hidden></button>
+              <p class="comic-progress" id="comic-progress" aria-live="polite"></p>
+              <button class="secondary-button comic-view-switch" id="comic-continuous-toggle" type="button" hidden>连续阅读</button>
+              <button class="primary-button light comic-history-button" id="comic-to-history" type="button" hidden>继续阅读完整历史</button>
+            </div>
           </div>
         </section>
 
         <section class="panel-layer dream-layer" id="dream-panel" aria-hidden="true">
           <div class="dream-scene is-black" id="dream-scene">
             <button class="panel-close dream-close" type="button">从梦中醒来</button>
-            <div class="dream-figure" aria-label="梦中的人形占位图">
-              <span>HUMAN FORM ARTWORK</span><b>此处替换为琴的人形稿件</b>
+            <div class="dream-figure" aria-label="梦境中的琴">
+              <svg class="lyre" viewBox="0 0 120 120" aria-hidden="true"><use href="#lyre"/></svg>
             </div>
             <div id="dream-hotspot-layer"></div>
             <button class="light-switch" id="light-switch" type="button" aria-label="切换梦境形态" disabled><i></i><span>光点尚未回应</span></button>

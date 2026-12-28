@@ -286,6 +286,7 @@ function openLegend(returnTarget = null) {
   renderLegendPassages();
   showScreen("legend-screen");
   renderLegendArt();
+  $(".legend-page").scrollTop = 0;
 }
 
 function openErrataFromLegend() {
@@ -344,6 +345,23 @@ function panelImage(src, alt, onError) {
   return img;
 }
 
+// Keep the map shortcuts available while reading. Immersive scenes stay separate.
+function setPaperNavigation(id) {
+  const view = {
+    "desk-panel": "desk", "notebook-panel": "notebook", "clue-detail-panel": "notebook",
+    "reward-panel": "notebook", "timeline-panel": "timeline", "comic-panel": "comics",
+    "history-panel": "comics", "letter-panel": "letters"
+  }[id];
+  $("#map-screen").classList.toggle("has-paper", !!view);
+  if (view) $(".game-nav").inert = false;
+  for (const button of document.querySelectorAll(".game-nav button")) {
+    const current = button.dataset.view === (view || "map");
+    button.classList.toggle("is-current", current);
+    if (current) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
 function openPanel(id) {
   if (!state.introComplete || enteringDream || $("#credits-layer").classList.contains("is-open")) return;
   if (id === "history-panel" && !progress.historyOpen) return;
@@ -354,11 +372,12 @@ function openPanel(id) {
   clearToast();
   hideScene();
   shieldMap(true);
+  setPaperNavigation(id);
   document.body.classList.toggle("custom-cursor-active", id === "dream-panel");
   panels.forEach((panel) => {
     const open = panel.id === id;
-    if (open) panel.scrollTop = 0;
     panel.classList.toggle("is-open", open);
+    if (open) panel.scrollTop = 0;
     panel.setAttribute("aria-hidden", String(!open));
   });
   if (id === "notebook-panel") renderNotebook("records");
@@ -377,6 +396,7 @@ function closePanels() {
   stopPanelImages();
   clearToast();
   shieldMap(false);
+  setPaperNavigation(null);
   panels.forEach((panel) => {
     panel.classList.remove("is-open");
     panel.setAttribute("aria-hidden", "true");
@@ -515,7 +535,7 @@ function renderLegendPassages(animatedModuleId = "") {
   const foundCount = getTimelineModules().filter((module) => isLegendJudged(module.id)).length;
   const total = getTimelineModules().length;
   status.textContent = areAllLegendClaimsFound()
-    ? `传说文本已全部搜索完毕 · ${foundCount} / ${total}`
+    ? `已标记全部疑点 ${foundCount} / ${total}`
     : `已标记疑点 ${foundCount} / ${total}`;
 }
 
@@ -763,6 +783,8 @@ function animateMapReveal(...locations) {
 }
 
 function updateProgressUI() {
+  $("#cover-sound").setAttribute("aria-label", state.sound ? "关闭声音" : "开启声音");
+  $("#cover-sound").classList.toggle("muted", !state.sound);
   document.querySelector("#clue-count").textContent = `${getKeyCount()} / ${CONTENT.keyClueGoal}`;
   soundToggle.textContent = state.sound ? "♫" : "♩";
   soundToggle.setAttribute("aria-label", state.sound ? "关闭声音" : "开启声音");
@@ -833,6 +855,11 @@ function hideScene() {
   document.body.classList.remove("custom-cursor-active");
 }
 
+function showSceneProgress() {
+  const found = hotspotLayer.querySelectorAll(".is-found").length;
+  $("#scene-progress").textContent = "已调查　" + found + " / " + hotspotLayer.children.length;
+}
+
 function openScene(locationId, sceneIndex = 0) {
   if (!state.introComplete) return;
   const location = CONTENT.locations[locationId];
@@ -850,6 +877,7 @@ function openScene(locationId, sceneIndex = 0) {
   document.querySelector("#scene-page").textContent = `${currentSceneIndex + 1} / ${scenes.length}`;
   document.querySelector("#scene-prev").disabled = currentSceneIndex === 0;
   document.querySelector("#scene-next").disabled = currentSceneIndex === scenes.length - 1;
+  $(".scene-header-actions").classList.toggle("single-scene", scenes.length < 2);
   scenePlaceholder.dataset.tone = scene.placeholderTone || "archive";
   scenePlaceholder.hidden = Boolean(scene.artwork);
   sceneArt.style.backgroundImage = scene.artwork ? `url("${scene.artwork}")` : "none";
@@ -871,6 +899,7 @@ function openScene(locationId, sceneIndex = 0) {
     hotspotLayer.appendChild(button);
   });
   applySceneTransform();
+  showSceneProgress();
   closePanels();
   shieldMap(true);
   sceneLayer.classList.add("is-open");
@@ -887,6 +916,7 @@ function discoverClue(clue, button) {
   if (isNew) {
     state.foundClues.push(clue.id);
     button.classList.add("is-found");
+    showSceneProgress();
     change = saveState();
   }
   playConfirmCue();
@@ -922,9 +952,33 @@ function applySceneTransform() {
   document.querySelector("#zoom-value").textContent = `${Math.round(zoom * 100)}%`;
 }
 
+let notebookReturn = null;
+function filterRecords() {
+  const words = $("#note-search").value.trim().toLowerCase().split(/\s+/);
+  let count = 0;
+  for (const group of document.querySelectorAll("#notebook-content .record-group")) {
+    let matched = 0;
+    for (const record of group.querySelectorAll(".record-entry")) {
+      const text = (group.querySelector("h3").textContent + record.textContent).toLowerCase();
+      record.hidden = !words.every(word => text.includes(word));
+      if (!record.hidden) matched++;
+    }
+    group.hidden = !matched;
+    count += matched;
+  }
+  $("#note-count").textContent = count ? count + " 条" : "没有匹配记录";
+}
+$("#note-search").addEventListener("input", filterRecords);
+
 function renderNotebook(tab) {
-  const content = document.querySelector("#notebook-content");
-  document.querySelectorAll("[data-note-tab]").forEach((button) => button.classList.toggle("is-current", button.dataset.noteTab === tab));
+  const content = $("#notebook-content");
+  $("#notebook-panel").scrollTop = 0;
+  $(".index-search").hidden = true;
+  $("#note-search").value = "";
+  document.querySelectorAll("[data-note-tab]").forEach((button) => {
+    button.classList.toggle("is-current", button.dataset.noteTab === tab);
+    button.setAttribute("aria-pressed", String(button.dataset.noteTab === tab));
+  });
   if (tab === "collection") { renderCollection(content); return; }
   if (tab === "records") {
     const found = getFoundClues();
@@ -934,6 +988,8 @@ function renderNotebook(tab) {
     }
     const grouped = Object.entries(CONTENT.locations).map(([id, location]) => ({ location, clues: found.filter((clue) => clue.locationId === id) })).filter((group) => group.clues.length);
     content.innerHTML = grouped.map(({ location, clues }) => `<section class="record-group"><h3>${location.name}</h3>${clues.map((clue) => `<div class="record-entry"><b>${clueLabel(clue)}</b><div><strong>${clue.title}</strong><p>${clue.text}</p><button class="record-link" data-clue-record="${clue.id}" type="button">阅读完整记录 <span>→</span></button></div></div>`).join("")}</section>`).join("");
+    $(".index-search").hidden = false;
+    filterRecords();
     content.querySelectorAll("[data-clue-record]").forEach((button) => button.addEventListener("click", () => openClueDetail(button.dataset.clueRecord)));
   } else if (tab === "history") {
     const solvedModules = getTimelineModules().filter((module) => isModuleSolved(module.id));
@@ -1019,6 +1075,9 @@ function renderReward() {
 function openClueDetail(clueId) {
   const clue = getFoundClues().find((item) => item.id === clueId);
   if (!clue) return;
+  const notes = $("#notebook-panel");
+  notebookReturn = notes.classList.contains("is-open")
+    ? { query: $("#note-search").value, top: notes.scrollTop, clueId } : null;
   document.querySelector("#clue-detail-meta").textContent = clue.kind === "final" ? "FINAL RECORD" : clue.kind === "key" ? "KEY INVESTIGATION RECORD" : "SUPPLEMENTARY RECORD";
   document.querySelector("#clue-detail-title").textContent = clue.title;
   document.querySelector("#clue-detail-location").textContent = `${clue.locationName} · ${clue.sceneTitle}`;
@@ -1135,11 +1194,24 @@ function renderTimeline() {
     button.classList.toggle("is-solved", isModuleSolved(m.id));
     button.classList.toggle("is-locked", !!lockReason(m));
     const title = document.createElement("b");
-    title.textContent = m.title;
+    const parts = m.title.split(" · ");
+    if (parts.length === 2) {
+      const number = document.createElement("span");
+      number.className = "case-number";
+      number.textContent = parts[0];
+      const divider = document.createElement("span");
+      divider.className = "case-divider";
+      divider.textContent = " · ";
+      title.append(number, divider, document.createTextNode(parts[1]));
+    } else {
+      title.textContent = m.title;
+    }
     const status = document.createElement("small");
     status.textContent = lockReason(m) || (isModuleSolved(m.id) ? "更正已经归档" :
       state.attempts[m.id].passed ? "等待写下结论" : "等待核对证据");
     button.append(title,status);
+    button.setAttribute("aria-label", m.title + " " + status.textContent);
+    if (active === m) button.setAttribute("aria-current", "step");
     button.onclick = () => {
       if (lockReason(m)) return explainLock(m);
       activeTimelineModuleId = state.currentCase = m.id;
@@ -1167,6 +1239,9 @@ function renderTimeline() {
   cards.replaceChildren();
   const found = getFoundClues();
   const selected = attempt.selected.length || !solved ? attempt.selected : active.evidenceIds;
+  const count = $("#selection-count");
+  count.hidden = locked || solved || reasoning;
+  count.textContent = "已选 " + selected.length + " 条";
   if (!found.length && !locked) cards.textContent = "还没有可以核对的调查记录。";
   for (const clue of found) {
     if (locked || ((reasoning || solved) && !selected.includes(clue.id))) continue;
@@ -1187,6 +1262,7 @@ function renderTimeline() {
       card.classList.toggle("is-selected", !was);
       card.setAttribute("aria-pressed", String(!was));
       $("#timeline-submit").disabled = !attempt.selected.length;
+      count.textContent = "已选 " + attempt.selected.length + " 条";
       $("#errata-feedback").textContent = "";
       saveState();
     };
@@ -1391,14 +1467,17 @@ function displayReadingProgress() {
 // Count only pages actually brought into the visible, continuous reader.
 function trackReading() {
   if (!state.continuous || !progress.continuous || !$("#comic-panel").classList.contains("is-open")) return;
-  const panel = $("#comic-panel").getBoundingClientRect();
+  const reader = $("#comic-continuous");
+  const { top, bottom } = reader.getBoundingClientRect();
+  if (bottom <= top) return;
   let changed = false;
-  for (const page of $("#comic-continuous").children) {
+  for (const page of reader.children) {
     if (state.readPages.includes(page.dataset.page)) continue;
+    if (page.querySelector("img.is-pending")) break;
     const rect = page.getBoundingClientRect();
-    const overlap = Math.min(rect.bottom,panel.bottom) - Math.max(rect.top,panel.top);
+    const overlap = Math.min(rect.bottom,bottom) - Math.max(rect.top,top);
     // Scrolling straight to the controls must not credit a later page out of order.
-    if (rect.height <= 0 || overlap < Math.min(rect.height,panel.height) * .35) break;
+    if (rect.height <= 0 || overlap < Math.min(rect.height,bottom - top) * .35) break;
     state.readPages.push(page.dataset.page);
     changed = true;
   }
@@ -1462,6 +1541,7 @@ function renderComics() {
   const continuous = document.querySelector("#comic-continuous");
   reader.hidden = state.continuous;
   continuous.hidden = !state.continuous;
+  $("#comic-panel").classList.toggle("is-reading", state.continuous);
   continuous.innerHTML = "";
   if (state.continuous) {
     pages.forEach((item, index) => {
@@ -1470,9 +1550,10 @@ function renderComics() {
       section.dataset.page = item.id;
       const figure = document.createElement("figure");
       const showPlaceholder = () => {
-        const empty = document.createElement("div");
-        empty.className = "comic-placeholder";
-        empty.textContent = `第 ${index + 1} 页漫画图片`;
+        const empty = $("#comic-placeholder").cloneNode(true);
+        empty.removeAttribute("id");
+        empty.hidden = false;
+        empty.querySelector("b").textContent = item.title || "残页 " + (index + 1);
         figure.replaceChildren(empty);
       };
       if (item.artwork?.trim()) {
@@ -1489,7 +1570,8 @@ function renderComics() {
       section.append(figure, heading, caption);
       continuous.appendChild(section);
     });
-    watchPanelImages($("#comic-panel"));
+    continuous.scrollTop = 0;
+    watchPanelImages(continuous);
   }
 
   displayReadingProgress();
@@ -1503,6 +1585,7 @@ function choosePage(index) {
   state.continuous = false;
   saveState();
   renderComics();
+  $("#comic-panel").scrollTop = 0;
 }
 function renderHistory() {
   if (!progress.historyOpen) return;
@@ -1640,7 +1723,24 @@ document.querySelector("#publication-lightbox").addEventListener("click", (event
   if (event.target === event.currentTarget) closePublicationLightbox();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && document.querySelector("#publication-lightbox").classList.contains("is-open")) closePublicationLightbox();
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if ($("#publication-lightbox").classList.contains("is-open")) {
+    if (event.key === "Escape") closePublicationLightbox();
+    return;
+  }
+  if (event.key === "Escape") {
+    if (event.target === $("#note-search") && event.target.value) return;
+    if ($("#legend-screen").classList.contains("is-active") && legendReturnTarget) $("#enter-map").click();
+    else if (clueCard.classList.contains("is-open")) $("#clue-close").click();
+    else if (sceneLayer.classList.contains("is-open")) $("#scene-back").click();
+    else $(".panel-layer.is-open :is(.panel-close, #clue-detail-back, #reward-back)")?.click();
+    return;
+  }
+  if (event.target.matches("input, textarea, select, [contenteditable]")) return;
+  const dir = event.key === "ArrowLeft" ? "prev" : event.key === "ArrowRight" ? "next" : "";
+  if (!dir) return;
+  if (sceneLayer.classList.contains("is-open") && !clueCard.classList.contains("is-open")) $("#scene-" + dir).click();
+  else if ($("#comic-panel").classList.contains("is-open") && !state.continuous) $("#comic-" + dir).click();
 });
 document.querySelector("#enter-map").addEventListener("click", () => {
   if (legendReturnTarget) {
@@ -1677,7 +1777,11 @@ document.querySelector("#clue-close").addEventListener("click", () => {
 document.querySelector("#zoom-in").addEventListener("click", () => { zoom = Math.min(2.5, zoom + .2); applySceneTransform(); });
 document.querySelector("#zoom-out").addEventListener("click", () => { zoom = Math.max(1, zoom - .2); if (zoom === 1) pan = { x: 0, y: 0 }; applySceneTransform(); });
 document.querySelector("#zoom-reset").addEventListener("click", () => { zoom = 1; pan = { x: 0, y: 0 }; applySceneTransform(); });
-document.querySelector("#observe-toggle").addEventListener("click", (event) => { event.currentTarget.classList.toggle("is-active"); sceneLayer.classList.toggle("observe-mode"); });
+document.querySelector("#observe-toggle").addEventListener("click", (event) => {
+  const active = sceneLayer.classList.toggle("observe-mode");
+  event.currentTarget.classList.toggle("is-active", active);
+  event.currentTarget.setAttribute("aria-pressed", String(active));
+});
 
 let panStart = null;
 document.querySelector("#scene-stage").addEventListener("pointerdown", (event) => {
@@ -1700,7 +1804,7 @@ document.querySelectorAll(".game-nav button").forEach((button) => {
     if (view === "dream") return rest();
     if (view === "comics" && !(state.unlockedComicPages || []).length) return;
     const target = { desk: "desk-panel", notebook: "notebook-panel", timeline: "timeline-panel", comics: "comic-panel", dream: "dream-panel" }[view];
-    if (target) openPanel(target);
+    if (target && !document.getElementById(target).classList.contains("is-open")) openPanel(target);
   });
 });
 document.querySelectorAll("[data-open-panel]").forEach((button) => button.addEventListener("click", () => {
@@ -1715,7 +1819,16 @@ document.querySelectorAll(".panel-close").forEach((button) => button.addEventLis
   if (waking) showFlip();
 }));
 document.querySelectorAll("[data-note-tab]").forEach((button) => button.onclick = () => renderNotebook(button.dataset.noteTab));
-$("#clue-detail-back").onclick = () => openPanel("notebook-panel");
+$("#clue-detail-back").onclick = () => {
+  openPanel("notebook-panel");
+  if (!notebookReturn) return;
+  $("#note-search").value = notebookReturn.query;
+  filterRecords();
+  $("#notebook-panel").scrollTop = notebookReturn.top;
+  const last = [...document.querySelectorAll("[data-clue-record]")].find(b => b.dataset.clueRecord === notebookReturn.clueId);
+  last?.focus({ preventScroll: true });
+  notebookReturn = null;
+};
 $("#reward-back").onclick = () => { openPanel("notebook-panel"); renderNotebook("collection"); };
 $("#ask-mentor").onclick = $("#mentor-ask").onclick = askMentor;
 $("#credit-replay").onclick = $("#detail-end").onclick = openCredits;
@@ -1743,12 +1856,17 @@ function shiftPage(n) {
 }
 $("#comic-prev").onclick = () => shiftPage(-1);
 $("#comic-next").onclick = () => shiftPage(1);
-$("#comic-panel").addEventListener("scroll",trackReading,{passive:true});
+const comicScroll = $("#comic-continuous");
+comicScroll.addEventListener("scroll", trackReading, { passive:true });
+// Re-evaluate visibility once the illustration or its fallback has settled.
+for (const event of ["load", "error"]) {
+  comicScroll.addEventListener(event, () => requestAnimationFrame(trackReading), true);
+}
 window.addEventListener("resize",trackReading);
 $("#comic-resume").onclick = () => {
   if (!state.continuous || !progress.continuous) return;
   const target = [...$("#comic-continuous").children].find(page => !state.readPages.includes(page.dataset.page));
-  target?.scrollIntoView({block:"center"});
+  target?.scrollIntoView({block:"start"});
   trackReading();
 };
 $("#comic-continuous-toggle").onclick = () => {
@@ -1774,7 +1892,15 @@ $("#comic-to-history").onclick = () => {
   $("#history-panel").classList.add("is-revealing");
   window.setTimeout(() => $("#history-panel").classList.remove("is-revealing"),900);
 };
-soundToggle.addEventListener("click", () => { state.sound = !state.sound; saveState(); syncBackgroundMusic(); if (state.sound) playTone(440, .09); showToast(state.sound ? "声音已开启" : "声音已关闭"); });
+function toggleSound() {
+  state.sound = !state.sound;
+  saveState();
+  syncBackgroundMusic();
+  if (state.sound) playTone(440, .09);
+  showToast(state.sound ? "声音已开启" : "声音已关闭");
+}
+soundToggle.addEventListener("click", toggleSound);
+$("#cover-sound").addEventListener("click", toggleSound);
 document.querySelector("#settings-open").addEventListener("click", () => openPanel("settings-panel"));
 settingsSound.addEventListener("change", () => { state.sound = settingsSound.checked; saveState(); syncBackgroundMusic(); if (state.sound) playTone(440, .09); });
 settingsMotion.addEventListener("change", () => { state.reduceMotion = settingsMotion.checked; saveState(); });
@@ -1825,7 +1951,7 @@ function returnToTitle() {
 }
 $("#credits-skip").onclick = $("#credits-return").onclick = returnToTitle;
 document.addEventListener("click", (event) => {
-  syncBackgroundMusic();
+  if (!event.target.closest("#cover-sound, #sound-toggle, #settings-sound")) syncBackgroundMusic();
   const interactive = event.target.closest("button, a");
   if (!interactive || interactive.disabled || interactive.matches(".hotspot, .dream-hotspot, .legend-claim")) return;
   playInkScratch();
