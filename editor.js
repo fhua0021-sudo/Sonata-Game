@@ -11,6 +11,19 @@ let dreamDrag = null;
 const dreamPreviewUrls = { black: "", white: "" };
 const scenePreviewUrls = {};
 const comicPreviewUrls = {};
+const tiledLocalUrls = new Set();
+function localArtPreview(file, previous) {
+  if (previous) {
+    URL.revokeObjectURL(previous);
+    tiledLocalUrls.delete(previous);
+  }
+  const url = URL.createObjectURL(file);
+  if (SonataArt.isTiled(file.name)) tiledLocalUrls.add(url);
+  return url;
+}
+function showEditorArtwork(element, path) {
+  SonataArt.display(element, path, () => element.classList.remove("has-image"), tiledLocalUrls.has(path));
+}
 let saveTimer = null;
 
 function normalizeArtworkDisplay(value) {
@@ -184,7 +197,7 @@ function renderLegendImageLayouts() {
     const axisInputs = [...card.querySelectorAll("[data-image-axis]")];
     const hint = card.querySelector("[data-layout-hint]");
 
-    if (path) preview.style.backgroundImage = `url("${path.replace(/"/g, "%22")}")`;
+    if (path) SonataArt.display(preview, path);
 
     const paint = () => {
       preview.style.backgroundSize = display.fit;
@@ -354,20 +367,19 @@ function renderLocationEditor() {
     if (mapPreview.hasPointerCapture(event.pointerId)) mapPreview.releasePointerCapture(event.pointerId);
   });
   const hotspotPreview = editor.querySelector("#hotspot-preview");
-  if (scenePreviewImage) hotspotPreview.style.backgroundImage = `url("${scenePreviewImage}")`;
+  if (scenePreviewImage) showEditorArtwork(hotspotPreview, scenePreviewImage);
   editor.querySelectorAll("[data-scene-field]").forEach((input) => input.addEventListener("input", () => {
     scene[input.dataset.sceneField] = input.value;
     saveDraft();
     if (input.dataset.sceneField === "artwork" && !scenePreviewUrls[scene.id]) {
-      hotspotPreview.style.backgroundImage = input.value ? `url("${input.value}")` : "";
+      showEditorArtwork(hotspotPreview, input.value);
       hotspotPreview.classList.toggle("has-image", Boolean(input.value));
     }
   }));
   editor.querySelector("#scene-local-preview").addEventListener("change", (event) => {
     const file = event.target.files[0];
     if (!file) return;
-    if (scenePreviewUrls[scene.id]) URL.revokeObjectURL(scenePreviewUrls[scene.id]);
-    scenePreviewUrls[scene.id] = URL.createObjectURL(file);
+    scenePreviewUrls[scene.id] = localArtPreview(file, scenePreviewUrls[scene.id]);
     renderLocationEditor();
   });
   editor.querySelectorAll("[data-scene-index]").forEach((button) => button.addEventListener("click", () => { activeSceneIndex = Number(button.dataset.sceneIndex); activeHotspot = 0; renderLocationEditor(); }));
@@ -496,7 +508,7 @@ function renderComicsEditor() {
     card.className = "comic-editor-card";
     card.innerHTML = `
       <div class="card-head"><h3>第 ${index + 1} 页</h3><span>${escapeHtml(page.id)}</span></div>
-      <div class="comic-editor-preview ${previewUrl ? "has-image" : ""}" data-comic-preview>${previewUrl ? `<img src="${escapeHtml(previewUrl)}" alt="第 ${index + 1} 页本机预览">` : `<span>COMIC PAGE ${String(index + 1).padStart(2, "0")}</span><b>尚未选择预览图片</b>`}</div>
+      <div class="comic-editor-preview ${previewUrl ? "has-image" : ""}" data-comic-preview>${previewUrl ? `<img alt="第 ${index + 1} 页本机预览">` : `<span>COMIC PAGE ${String(index + 1).padStart(2, "0")}</span><b>尚未选择预览图片</b>`}</div>
       <div class="form-grid">
         <label>页标题<input data-comic-field="title" value="${escapeHtml(page.title || "")}"></label>
         <label>正式图片文件名<input data-comic-field="artwork" value="${escapeHtml(page.artwork || "")}" placeholder="assets/comics/page-${index + 1}.jpg"></label>
@@ -513,11 +525,12 @@ function renderComicsEditor() {
     card.querySelector("[data-comic-local]").addEventListener("change", (event) => {
       const file = event.target.files[0];
       if (!file) return;
-      if (comicPreviewUrls[page.id]) URL.revokeObjectURL(comicPreviewUrls[page.id]);
-      comicPreviewUrls[page.id] = URL.createObjectURL(file);
+      comicPreviewUrls[page.id] = localArtPreview(file, comicPreviewUrls[page.id]);
       renderComicsEditor();
     });
     grid.appendChild(card);
+    if (previewUrl) showEditorArtwork(card.querySelector("[data-comic-preview] img"), previewUrl);
+    card.querySelector("[data-comic-field=artwork]").addEventListener("change", renderComicsEditor);
   });
 }
 
@@ -627,17 +640,23 @@ function renderDreamEditor() {
   const preview = container.querySelector("#dream-preview");
   const previewImage = dreamPreviewUrls[form] || draft.dream[artworkKey];
   if (previewImage) {
-    preview.style.backgroundImage = `url("${previewImage}")`;
+    showEditorArtwork(preview, previewImage);
     preview.classList.add("has-image");
   }
   container.querySelectorAll("[data-dream-form]").forEach((button) => button.addEventListener("click", () => { activeDreamForm = button.dataset.dreamForm; activeDreamHotspot = 0; dreamPlacement = "hotspot"; renderDreamEditor(); }));
   container.querySelectorAll("[data-dream-place]").forEach((button) => button.addEventListener("click", () => { dreamPlacement = button.dataset.dreamPlace; renderDreamEditor(); }));
-  container.querySelector("#dream-artwork-path").addEventListener("input", (event) => { draft.dream[artworkKey] = event.target.value; saveDraft(); });
+  container.querySelector("#dream-artwork-path").addEventListener("input", (event) => {
+    draft.dream[artworkKey] = event.target.value;
+    if (!dreamPreviewUrls[form]) {
+      showEditorArtwork(preview, event.target.value);
+      preview.classList.toggle("has-image", !!event.target.value);
+    }
+    saveDraft();
+  });
   container.querySelector("#dream-local-preview").addEventListener("change", (event) => {
     const file = event.target.files[0];
     if (!file) return;
-    if (dreamPreviewUrls[form]) URL.revokeObjectURL(dreamPreviewUrls[form]);
-    dreamPreviewUrls[form] = URL.createObjectURL(file);
+    dreamPreviewUrls[form] = localArtPreview(file, dreamPreviewUrls[form]);
     renderDreamEditor();
   });
   container.querySelector("#add-dream-hotspot").addEventListener("click", () => {
@@ -674,6 +693,10 @@ function renderDreamEditor() {
 function escapeHtml(value) { return String(value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]); }
 
 const protectorFile = document.querySelector("#protector-file");
+const protectorRepeat = document.querySelector("#protector-repeat");
+const protectorTiles = document.querySelector("#protector-tiles");
+const protectorOutput = document.querySelector("#protector-output");
+const protectorPath = document.querySelector("#protector-path");
 const protectorText = document.querySelector("#protector-text");
 const protectorOpacity = document.querySelector("#protector-opacity");
 const protectorOpacityValue = document.querySelector("#protector-opacity-value");
@@ -701,13 +724,13 @@ const protectorEmpty = document.querySelector("#protector-empty");
 const protectorContext = protectorCanvas?.getContext("2d");
 let protectorImage = null;
 let protectorObjectUrl = "";
-let protectorSourceName = "";
+let protectorRevision = 0;
 let protectorSafeDrag = false;
 const protectorSafeArea = { x: 0.5, y: 0.34, size: 0.25 };
 
-function protectedFilename(filename) {
-  const base = String(filename || "image").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, "-").trim() || "image";
-  return `${base}-watermarked.webp`;
+function protectedFilename(tiled) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => n.toString(16).padStart(2, "0")).join("");
+  return `art-${id}${tiled ? "-t4" : ""}-watermarked.webp`;
 }
 
 function seededRandomFactory() {
@@ -756,10 +779,36 @@ function drawDiagonalHatch(context, width, height, strength, widthSetting, spaci
   context.restore();
 }
 
+function drawRepeatedMarks(context, width, height, text, opacity) {
+  context.save();
+  const columns = width > 1.45 * height ? 3 : 2;
+  const rows = height > 1.45 * width ? 4 : 3;
+  const fontSize = Math.max(9, Math.min(width / columns / 7, height / rows / 5));
+  context.font = `500 ${fontSize}px "Songti SC","Noto Serif SC",serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.lineWidth = Math.max(1, fontSize * .08);
+  context.strokeStyle = "#241c14";
+  context.fillStyle = "#fffaf0";
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < columns; col++) {
+      context.save();
+      context.translate(width * (col + (row % 2 ? .57 : .43)) / columns, height * (row + .5) / rows);
+      context.rotate(-Math.PI / 10);
+      context.globalAlpha = opacity * .32;
+      context.strokeText(text, 0, 0, width / columns * .71);
+      context.globalAlpha = opacity * .45;
+      context.fillText(text, 0, 0, width / columns * .71);
+      context.restore();
+    }
+  }
+  context.restore();
+}
+
 function drawCornerWatermark(context, width, height, text, opacity) {
   const shortest = Math.min(width, height);
-  const padding = Math.max(18, shortest * 0.026);
-  let fontSize = Math.max(16, Math.round(shortest * 0.023));
+  const padding = Math.min(shortest / 8, Math.max(8, shortest * 0.026));
+  let fontSize = Math.min(height / 4, Math.max(12, Math.round(shortest * 0.023)));
   context.save();
   context.font = `500 ${fontSize}px "Songti SC","Noto Serif SC",serif`;
   const maxWidth = width * 0.48;
@@ -768,15 +817,17 @@ function drawCornerWatermark(context, width, height, text, opacity) {
     fontSize = Math.max(13, Math.floor(fontSize * maxWidth / measured));
     context.font = `500 ${fontSize}px "Songti SC","Noto Serif SC",serif`;
   }
+  const avoidBottom = protectorSafeEnabled.checked && protectorSafeArea.y > .7 && protectorSafeArea.x > .3;
+  const baseline = avoidBottom ? padding : height - padding;
   context.textAlign = "right";
-  context.textBaseline = "bottom";
+  context.textBaseline = avoidBottom ? "top" : "bottom";
   context.lineWidth = Math.max(1, fontSize * 0.09);
   context.globalAlpha = Math.min(0.42, opacity * 0.72);
   context.strokeStyle = "#2c2723";
-  context.strokeText(text, width - padding, height - padding);
+  context.strokeText(text, width - padding, baseline, maxWidth);
   context.globalAlpha = opacity;
   context.fillStyle = "#fff9ed";
-  context.fillText(text, width - padding, height - padding);
+  context.fillText(text, width - padding, baseline, maxWidth);
   context.restore();
 }
 
@@ -792,14 +843,21 @@ function updateSafeZoneGuide(width = protectorCanvas.width, height = protectorCa
 }
 
 function drawProtectedImage() {
+  protectorRevision++;
+  protectorOutput.hidden = true;
+  protectorPath.value = "";
   if (!protectorImage || !protectorContext) return;
-  const requestedEdge = Math.max(800, Math.min(2400, Number(protectorMaxEdge.value) || 1800));
+  const requestedEdge = Math.max(800, Math.min(2400, Number(protectorMaxEdge.value) || 1600));
   const scale = Math.min(1, requestedEdge / Math.max(protectorImage.naturalWidth, protectorImage.naturalHeight));
-  const width = Math.max(1, Math.round(protectorImage.naturalWidth * scale));
-  const height = Math.max(1, Math.round(protectorImage.naturalHeight * scale));
+  const step = protectorTiles.checked ? 4 : 1;
+  const fit = size => Math.max(step, Math.floor(size * scale / step) * step);
+  const width = fit(protectorImage.naturalWidth);
+  const height = fit(protectorImage.naturalHeight);
   protectorCanvas.width = width;
   protectorCanvas.height = height;
   protectorCanvasStage.style.aspectRatio = `${width} / ${height}`;
+  protectorCanvasStage.style.setProperty("--display-width", width + "px");
+  protectorCanvasStage.style.setProperty("--fit-height", (52 * width / height) + "vh");
   protectorContext.clearRect(0, 0, width, height);
   protectorContext.drawImage(protectorImage, 0, 0, width, height);
 
@@ -814,6 +872,7 @@ function drawProtectedImage() {
   const slashSpacing = Math.max(12, Math.min(32, Number(protectorSlashSpacing.value) || 20));
   const slashGray = Math.max(100, Math.min(220, Number(protectorSlashGray.value) || 175));
   drawDiagonalHatch(overlayContext, width, height, slashStrength, slashWidth, slashSpacing, slashGray);
+  if (protectorRepeat.checked) drawRepeatedMarks(overlayContext, width, height, label, opacity);
   drawCornerWatermark(overlayContext, width, height, label, opacity);
 
   if (protectorSafeEnabled.checked) {
@@ -845,7 +904,7 @@ function drawProtectedImage() {
   protectorSlashGrayValue.textContent = String(Math.round(slashGray));
   protectorTextureValue.textContent = `${Math.round(textureStrength * 100)}%`;
   updateSafeZoneGuide(width, height);
-  protectorStatus.textContent = `副本尺寸：${width} × ${height}。全图为细颗粒与浅灰斜纹，文字水印位于右下角。`;
+  protectorStatus.textContent = `游戏预览 · ${width} × ${height} · ${protectorTiles.checked ? "16 块拼图" : "常规图片"}`;
 }
 
 function openProtectorSection() {
@@ -854,12 +913,15 @@ function openProtectorSection() {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function clearProtectorFile() {
+function clearProtectorFile(keepSelection = false) {
   if (protectorObjectUrl) URL.revokeObjectURL(protectorObjectUrl);
   protectorObjectUrl = "";
-  protectorSourceName = "";
+  protectorRevision++;
+  protectorPath.value = "";
+  protectorOutput.hidden = true;
+  protectorSafeDrag = false;
   protectorImage = null;
-  protectorFile.value = "";
+  if (!keepSelection) protectorFile.value = "";
   protectorCanvas.width = 1;
   protectorCanvas.height = 1;
   protectorCanvasStage.hidden = true;
@@ -870,30 +932,47 @@ function clearProtectorFile() {
   protectorStatus.textContent = "已清除本地原图。它不会进入生成的更新文件。";
 }
 
-protectorClearFile?.addEventListener("click", clearProtectorFile);
+protectorClearFile?.addEventListener("click", () => clearProtectorFile());
 
 protectorFile?.addEventListener("change", () => {
   const file = protectorFile.files?.[0];
   if (!file) return;
-  if (!file.type.startsWith("image/")) {
+  clearProtectorFile(true);
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    protectorFile.value = "";
     protectorStatus.textContent = "请选择 PNG、JPG 或 WebP 图片。";
     return;
   }
-  if (protectorObjectUrl) URL.revokeObjectURL(protectorObjectUrl);
-  protectorObjectUrl = URL.createObjectURL(file);
-  protectorSourceName = file.name;
+  if (SonataArt.isTiled(file.name)) {
+    protectorFile.value = "";
+    protectorStatus.textContent = "这是分块副本。请在游戏里查看，或选择原图重新制作。";
+    return;
+  }
+  protectorStatus.textContent = "正在本机读取图片…";
+  protectorClearFile.hidden = false;
+  const url = protectorObjectUrl = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
+    if (protectorObjectUrl !== url) return;
+    if (Math.min(image.naturalWidth, image.naturalHeight) < 16) {
+      clearProtectorFile();
+      protectorStatus.textContent = "图片边长太小，请选择至少 16 × 16 像素的图片。";
+      return;
+    }
     protectorImage = image;
     drawProtectedImage();
   };
   image.onerror = () => {
+    if (protectorObjectUrl !== url) return;
+    clearProtectorFile();
     protectorStatus.textContent = "这张图片无法读取，请换一张图片重试。";
   };
   image.src = protectorObjectUrl;
 });
 
-[protectorText, protectorOpacity, protectorSlash, protectorSlashWidth, protectorSlashSpacing, protectorSlashGray, protectorSafeSize, protectorTexture, protectorMaxEdge].forEach((input) => input?.addEventListener("input", () => {
+[protectorText, protectorOpacity, protectorSlash, protectorSlashWidth, protectorSlashSpacing, protectorSlashGray, protectorSafeSize, protectorTexture, protectorMaxEdge, protectorRepeat, protectorTiles].forEach((input) => input?.addEventListener("input", () => {
+  const output = document.getElementById(input.id + "-value");
+  if (output) output.textContent = input.value + ([protectorOpacity, protectorSafeSize, protectorTexture, protectorSlash].includes(input) ? "%" : "");
   if (input === protectorSafeSize) protectorSafeArea.size = Number(protectorSafeSize.value) / 100;
   drawProtectedImage();
 }));
@@ -920,8 +999,20 @@ protectorSafeZone?.addEventListener("pointerup", (event) => {
   protectorSafeZone.releasePointerCapture(event.pointerId);
   drawProtectedImage();
 });
+protectorSafeZone.addEventListener("pointercancel", () => {
+  protectorSafeDrag = false;
+  drawProtectedImage();
+});
+protectorSafeZone.addEventListener("keydown", event => {
+  const delta = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  protectorSafeArea.x = Math.max(0, Math.min(1, protectorSafeArea.x + delta[0] * .02));
+  protectorSafeArea.y = Math.max(0, Math.min(1, protectorSafeArea.y + delta[1] * .02));
+  drawProtectedImage();
+});
 protectorCanvasStage?.addEventListener("click", (event) => {
-  if (!protectorImage || event.target === protectorSafeZone || event.target.closest("#protector-safe-zone")) return;
+  if (!protectorImage || !protectorSafeEnabled.checked || event.target.closest("#protector-safe-zone")) return;
   moveSafeArea(event);
   drawProtectedImage();
 });
@@ -929,19 +1020,41 @@ protectorCanvasStage?.addEventListener("click", (event) => {
 protectorDownload?.addEventListener("click", () => {
   if (!protectorImage) return;
   drawProtectedImage();
-  protectorCanvas.toBlob((blob) => {
-    if (!blob) {
-      protectorStatus.textContent = "生成副本失败，请重新选择图片。";
+  const revision = protectorRevision;
+  const tiled = protectorTiles.checked;
+  const result = tiled ? SonataArt.pack(protectorCanvas) : protectorCanvas;
+  protectorDownload.disabled = true;
+  protectorStatus.textContent = "正在本机压缩展示副本…";
+  result.toBlob((blob) => {
+    if (revision !== protectorRevision) return;
+    protectorDownload.disabled = false;
+    if (!blob || blob.type !== "image/webp") {
+      protectorStatus.textContent = "未能生成 WebP 副本，请用支持 WebP 导出的浏览器重试。";
       return;
     }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = protectedFilename(protectorSourceName);
+    link.download = protectedFilename(tiled);
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    protectorStatus.textContent = `已生成 ${link.download}。请只上传这个带水印副本。`;
-  }, "image/webp", 0.88);
+    protectorPath.value = "assets/" + link.download;
+    protectorOutput.hidden = false;
+    protectorStatus.textContent = `已生成${tiled ? "分块" : "常规"}副本 · ${Math.ceil(blob.size/1024)} KB。请只上传副本。`;
+  }, "image/webp", 0.84);
+});
+
+document.querySelector("#protector-copy").addEventListener("click", async () => {
+  const path = protectorPath.value;
+  if (!path) return;
+  try {
+    await navigator.clipboard.writeText(path);
+    if (path === protectorPath.value) protectorStatus.textContent = "路径已复制。上传副本后，粘贴到对应图片栏。";
+  } catch {
+    if (path !== protectorPath.value) return;
+    protectorPath.select();
+    protectorStatus.textContent = "已选中路径，请手动复制。";
+  }
 });
 
 function decorateArtworkInputs() {

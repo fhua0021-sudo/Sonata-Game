@@ -1648,3 +1648,11 @@ body.reduce-motion *::after { animation-duration: .01ms !important; transition-d
   from { opacity:.76; transform:translateY(5px); }
   to { opacity:1; transform:none; }
 }
+
+#game :is(img, #map-paper, #scene-art, #clue-card-image, #clue-detail-figure, #legend-art,
+          #publication-visual, .dream-figure, #dream-hotspot-layer) {
+  -webkit-touch-callout:none;
+  -webkit-user-drag:none;
+  -webkit-user-select:none;
+  user-select:none;
+}

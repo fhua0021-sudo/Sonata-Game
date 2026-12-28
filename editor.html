@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex,nofollow" />
     <title>《琴》内容编辑页</title>
-    <link rel="stylesheet" href="editor.css?v=research-7" />
+    <link rel="stylesheet" href="editor.css?v=art-11" />
   </head>
   <body>
     <header class="editor-header">
@@ -101,8 +101,8 @@
         <section class="editor-section" data-editor-section="protector">
           <div class="section-heading"><div><p>LOCAL IMAGE TOOL</p><h2>图片保护器</h2></div><span>原图仅在当前浏览器本地处理</span></div>
           <div class="protector-privacy">
-            <b>原图不会被上传或写入网站。</b>
-            <p>选择图片后，页面只在你的设备内生成带淡水印的副本。请下载副本并只把副本上传到 GitHub；原图留在你自己的电脑中。</p>
+            <b>原图留在本机，发布时只上传展示副本。</b>
+            <p>图片在浏览器内处理，不会写进草稿。公开图片仍可被截图或提取，未发表的作品请留在本机。</p>
           </div>
           <div class="protector-layout">
             <div class="protector-controls">
@@ -110,30 +110,43 @@
                 <label class="protector-file-label">选择本地原图<input id="protector-file" type="file" accept="image/png,image/jpeg,image/webp" /></label>
                 <button class="protector-clear-file" id="protector-clear-file" type="button" aria-label="清除已选择的本地原图" title="清除已选择图片" hidden>×</button>
               </div>
-              <label>角落水印文字<input id="protector-text" type="text" value="© 《琴》· 仅供阅览" /></label>
-              <label>角落文字透明度 <span id="protector-opacity-value">20%</span><input id="protector-opacity" type="range" min="8" max="32" value="20" step="1" /></label>
+              <label>署名水印<input id="protector-text" type="text" maxlength="60" value="© 《琴》· 仅供阅览" /></label>
+              <label class="protector-toggle"><input id="protector-repeat" type="checkbox" checked /><span>在画面内分散添加淡水印</span></label>
+              <label>水印浓度 <span id="protector-opacity-value">20%</span><input id="protector-opacity" type="range" min="8" max="32" value="20" step="1" /></label>
+              <label class="protector-toggle"><input id="protector-safe-enabled" type="checkbox" checked /><span>启用圆形水印避让区</span></label>
+              <label>避让区大小 <span id="protector-safe-size-value">25%</span><input id="protector-safe-size" type="range" min="10" max="45" value="25" step="1" /><small>点按画面、拖动圆圈或用方向键移动，让文字和斜纹避开脸部。</small></label>
+              <details class="protector-fine"><summary>斜纹与纸张颗粒</summary>
               <label>斜纹不透明度 <span id="protector-slash-value">3%</span><input id="protector-slash" type="range" min="0" max="10" value="3" step="1" /><small>数值越低越透明；默认使用很浅的 3%。</small></label>
               <label>斜纹粗细 <span id="protector-slash-width-value">5</span><input id="protector-slash-width" type="range" min="2" max="8" value="5" step="0.5" /><small>默认比上一版稍粗，可直接观察预览调整。</small></label>
               <label>斜纹间距 <span id="protector-slash-spacing-value">20</span><input id="protector-slash-spacing" type="range" min="12" max="32" value="20" step="1" /><small>数值越大，斜纹之间越宽松。</small></label>
               <label>灰色明度 <span id="protector-slash-gray-value">175</span><input id="protector-slash-gray" type="range" min="100" max="220" value="175" step="5" /><small>数值越高，灰色本身越浅。</small></label>
-              <label class="protector-toggle"><input id="protector-safe-enabled" type="checkbox" checked /><span>启用圆形水印避让区</span></label>
-              <label>避让区大小 <span id="protector-safe-size-value">25%</span><input id="protector-safe-size" type="range" min="10" max="45" value="25" step="1" /><small>拖动预览图中的圆圈，放到人物脸部或重要细节上。</small></label>
               <label>全图细颗粒强度 <span id="protector-texture-value">5%</span><input id="protector-texture" type="range" min="0" max="10" value="5" step="1" /><small>细颗粒会轻微调整全图像素，不随避让区消失，也不会写入原文件。</small></label>
-              <label>输出图片最长边<input id="protector-max-edge" type="number" min="800" max="2400" step="100" value="1800" /><small>建议保持 1800 像素，足够网页阅读，也不会保留过高分辨率。</small></label>
-              <button class="protector-download" id="protector-download" type="button" disabled>下载带水印副本</button>
-              <p class="protector-status" id="protector-status">请选择一张本地原图开始处理。</p>
+              </details>
+              <label>展示图最长边（像素）<input id="protector-max-edge" type="number" min="800" max="2400" step="100" value="1600" /><small>自动缩小大图，不放大小图。导出 WebP 时移除原文件名。</small></label>
+              <label class="protector-toggle"><input id="protector-tiles" type="checkbox" checked /><span>分块展示 · 仅限新版游戏</span></label>
+              <small>开启后，下载的文件会显示为 16 块拼图，游戏会自动拼回。旧版游戏请关闭此项。</small>
             </div>
+            <div class="protector-result">
             <div class="protector-preview" id="protector-preview">
               <div class="protector-canvas-stage" id="protector-canvas-stage" hidden>
                 <canvas id="protector-canvas" aria-label="带水印图片预览"></canvas>
                 <button class="protector-safe-zone" id="protector-safe-zone" type="button" aria-label="拖动水印避让区"><span>拖动避让区</span></button>
               </div>
-              <div id="protector-empty">带水印副本将在这里预览</div>
+              <div id="protector-empty">选择本地图片后，在这里预览游戏画面</div>
+            </div>
+            <div class="protector-result-foot">
+              <p class="protector-status" id="protector-status" role="status">请选择一张本地原图。</p>
+              <button class="protector-download" id="protector-download" type="button" disabled>下载带水印副本</button>
+              <div id="protector-output" hidden>
+                <label>上传到 assets 后使用此路径<input id="protector-path" readonly /></label>
+                <button id="protector-copy" type="button">复制路径</button>
+              </div>
+            </div>
             </div>
           </div>
           <div class="rule-card">
-            <b>固定流程</b>
-            <p>选择本地原图 → 检查淡水印 → 下载副本 → 只上传文件名带有“-watermarked”的副本 → 把该副本路径填入相应图片位置。</p>
+            <b>放进游戏</b>
+            <p>检查署名与避让区，下载副本。将副本原样上传至 assets 文件夹，再将路径粘贴到对应的图片栏。分块副本需保留文件名并关闭二次压缩或缩放。</p>
           </div>
         </section>
 
@@ -204,6 +217,7 @@
     <div class="save-indicator" id="save-indicator">已保存在本机</div>
     <script src="content.js?v=research-7"></script>
     <script src="progress.js?v=research-7"></script>
-    <script src="editor.js?v=research-7"></script>
+    <script src="artwork.js?v=art-11"></script>
+    <script src="editor.js?v=art-11"></script>
   </body>
 </html>

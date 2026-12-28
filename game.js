@@ -282,7 +282,7 @@ function renderLegendArt() {
   const legendArtwork = String(legend.artwork || "").trim();
   const legendDisplay = legend.artworkDisplay || {};
   legendArt.classList.toggle("has-image", Boolean(legendArtwork));
-  legendArt.style.backgroundImage = legendArtwork ? `url("${legendArtwork.replace(/"/g, "%22")}")` : "";
+  SonataArt.display(legendArt, legendArtwork, () => legendArt.classList.remove("has-image"));
   legendArt.style.backgroundSize = legendDisplay.fit === "cover" ? "cover" : "contain";
   legendArt.style.backgroundPosition = `${Number(legendDisplay.x ?? 50)}% ${Number(legendDisplay.y ?? 50)}%`;
   legendArt.setAttribute("aria-label", legend.alt || "关于琴的传说形象");
@@ -324,7 +324,7 @@ function watchPanelImages(panel) {
   const images = panel.querySelectorAll("img[data-src]");
   if (!images.length) return;
   function load(img) {
-    img.src = img.dataset.src;
+    SonataArt.display(img, img.dataset.src);
     delete img.dataset.src;
   }
   if (!window.IntersectionObserver) {
@@ -762,7 +762,7 @@ function loadMapArtwork() {
     worldMapArt.removeAttribute("src");
     showToast("地图暂时未加载，可直接点击地点继续调查。", "重试", loadMapArtwork);
   };
-  worldMapArt.src = CONTENT.map?.artwork?.trim() || worldMapArt.dataset.src;
+  SonataArt.display(worldMapArt, CONTENT.map?.artwork?.trim() || worldMapArt.dataset.src);
 }
 
 function queueMapShroud() {
@@ -893,7 +893,7 @@ function openScene(locationId, sceneIndex = 0) {
   $(".scene-header-actions").classList.toggle("single-scene", scenes.length < 2);
   scenePlaceholder.dataset.tone = scene.placeholderTone || "archive";
   scenePlaceholder.hidden = Boolean(scene.artwork);
-  sceneArt.style.backgroundImage = scene.artwork ? `url("${scene.artwork}")` : "none";
+  SonataArt.display(sceneArt, scene.artwork, () => { scenePlaceholder.hidden = false; });
   sceneArt.style.backgroundSize = "contain";
   sceneArt.style.backgroundPosition = "center";
   sceneArt.style.backgroundRepeat = "no-repeat";
@@ -954,7 +954,10 @@ function discoverClue(clue, button) {
   document.querySelector("#clue-text").textContent = clue.text;
   const clueCardImage = document.querySelector("#clue-card-image");
   clueCardImage.textContent = clue.artwork ? "" : "线索图片";
-  clueCardImage.style.backgroundImage = clue.artwork ? `url("${clue.artwork}")` : "none";
+  SonataArt.display(clueCardImage, clue.artwork, () => {
+    clueCardImage.classList.remove("has-image");
+    clueCardImage.textContent = "线索图片";
+  });
   clueCardImage.classList.toggle("has-image", Boolean(clue.artwork));
   clueCard.classList.add("is-open");
   clueCard.setAttribute("aria-hidden", "false");
@@ -1107,7 +1110,10 @@ function openClueDetail(clueId) {
   document.querySelector("#clue-detail-location").textContent = `${clue.locationName} · ${clue.sceneTitle}`;
   const figure = document.querySelector("#clue-detail-figure");
   figure.classList.toggle("has-image", Boolean(clue.artwork));
-  figure.style.backgroundImage = clue.artwork ? `url("${clue.artwork}")` : "none";
+  SonataArt.display(figure, clue.artwork, () => {
+    figure.classList.remove("has-image");
+    figure.querySelector(".clue-detail-placeholder").hidden = false;
+  });
   figure.querySelector(".clue-detail-placeholder").hidden = Boolean(clue.artwork);
   const body = document.querySelector("#clue-detail-body");
   body.innerHTML = "";
@@ -1144,7 +1150,10 @@ function renderRumorPublication() {
   visual.classList.toggle("is-complete", complete);
   visual.classList.toggle("is-truth", showingTruth);
   visual.classList.toggle("has-image", Boolean(artwork));
-  visual.style.backgroundImage = artwork ? `url("${artwork.replace(/"/g, "%22")}")` : "";
+  SonataArt.display(visual, artwork, () => {
+    visual.classList.remove("has-image");
+    placeholder.hidden = false;
+  });
   visual.style.backgroundSize = artworkDisplay.fit === "cover" ? "cover" : "contain";
   visual.style.backgroundPosition = `${Number(artworkDisplay.x ?? 50)}% ${Number(artworkDisplay.y ?? 50)}%`;
   visual.setAttribute("aria-label", complete
@@ -1176,7 +1185,7 @@ function showImage(artwork, alt) {
   if (!artwork) return showToast("这幅图像尚待装裱。");
   const image = $("#publication-lightbox-image");
   image.onerror = () => { closePublicationLightbox(); showToast("这幅图像暂时无法显示。"); };
-  image.src = artwork;
+  SonataArt.display(image, artwork);
   image.alt = alt || "图像放大";
   setPublicationZoom(1);
   const lightbox = document.querySelector("#publication-lightbox");
@@ -1429,7 +1438,7 @@ function renderDream() {
   dream.classList.toggle("is-white", state.dreamForm === "white");
   const dreamFigure = dream.querySelector(".dream-figure");
   const dreamArtwork = state.dreamForm === "black" ? CONTENT.dream.blackArtwork : CONTENT.dream.whiteArtwork;
-  dreamFigure.style.backgroundImage = dreamArtwork ? `url("${dreamArtwork}")` : "none";
+  SonataArt.display(dreamFigure, dreamArtwork, () => dreamFigure.classList.remove("has-image"));
   dreamFigure.classList.toggle("has-image", Boolean(dreamArtwork));
   const light = document.querySelector("#light-switch");
   light.disabled = !progress.forms.includes("white");
@@ -1537,9 +1546,9 @@ function renderComics() {
   placeholder.hidden = Boolean(artwork);
   if (artwork) {
     image.alt = page.title || `图像残页第 ${activeComicIndex + 1} 页`;
-    image.src = artwork;
+    SonataArt.display(image, artwork);
   } else {
-    image.removeAttribute("src");
+    SonataArt.display(image, "");
     image.alt = "";
   }
   const strip = document.querySelector("#comic-page-strip");
@@ -1996,6 +2005,15 @@ document.addEventListener("click", (event) => {
   }
   playInkScratch();
 }, true);
+
+// Limit casual saving to artwork surfaces. Leave text, touch scrolling, scene
+// panning, pinch zoom and the editor's own export controls alone.
+const artSurface = "img, #map-paper, #scene-art, #clue-card-image, #clue-detail-figure, #legend-art, #publication-visual, .dream-figure, #dream-hotspot-layer";
+for (const type of ["contextmenu", "dragstart"]) {
+  document.querySelector("#game").addEventListener(type, event => {
+    if (event.target.closest(artSurface)) event.preventDefault();
+  }, true);
+}
 
 const finePointer = window.matchMedia("(pointer: fine) and (min-width: 761px)");
 const quillImage = quillCursor.querySelector("img");
