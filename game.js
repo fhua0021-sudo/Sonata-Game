@@ -83,12 +83,15 @@ const defaultState = {
   comicFinalViewed: false,
   introComplete: false,
   investigationComplete: false,
-  errataReadyAnnounced: false,
   readLetters: [],
   anonymousMailUnlocked: false
 };
 
 let state = loadState();
+// Older saves may have reached the credits via an unavailable comic action.
+state.rumorSolved = areAllModulesSolved();
+state.investigationComplete = state.investigationComplete && canFinishInvestigation();
+state.dreamUpdatePending = state.dreamVisited && hasDreamUpdate();
 
 function loadState() {
   try {
@@ -118,17 +121,25 @@ function saveState() {
 }
 
 function showScreen(id) {
+  clearToast();
   screens.forEach((screen) => screen.classList.toggle("is-active", screen.id === id));
 }
 
-function showToast(message, actionLabel = "", actionHandler = null) {
+function clearToast() {
   window.clearTimeout(toastTimer);
+  toast.classList.remove("is-visible");
+  toastAction.onclick = null;
+}
+
+function showToast(message, actionLabel = "", actionHandler = null) {
+  if (document.querySelector("#credits-layer").classList.contains("is-open")) return;
+  clearToast();
   toastMessage.textContent = message;
   toastAction.hidden = !actionLabel;
   toastAction.textContent = actionLabel;
-  toastAction.onclick = actionHandler ? () => { toast.classList.remove("is-visible"); actionHandler(); } : null;
+  if (actionHandler) toastAction.onclick = () => { clearToast(); actionHandler(); };
   toast.classList.add("is-visible");
-  toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), actionLabel ? 6200 : 2500);
+  toastTimer = window.setTimeout(clearToast, actionLabel ? 6200 : 2500);
 }
 
 function ensureAudio() {
@@ -314,10 +325,9 @@ function renderPrologue() {
 function openLegend(returnTarget = null) {
   legendReturnTarget = returnTarget;
   closePanels();
-  sceneLayer.classList.remove("is-open");
-  sceneLayer.setAttribute("aria-hidden", "true");
+  hideScene();
   const action = document.querySelector("#enter-map");
-  action.textContent = returnTarget ? "返回传闻勘误" : (CONTENT.legend?.action || "记下传说，开始调查");
+  action.textContent = returnTarget === "map-screen" ? "返回地图" : returnTarget ? "返回传闻勘误" : (CONTENT.legend?.action || "记下传说，开始调查");
   renderLegendPassages();
   showScreen("legend-screen");
 }
@@ -335,22 +345,35 @@ function resetMailView() {
 }
 
 function openPanel(id) {
-  sceneLayer.classList.remove("is-open");
-  sceneLayer.setAttribute("aria-hidden", "true");
+  if (id === "history-panel" && !areAllModulesSolved()) return;
+  if (id === "comic-panel" && !unlockedPages().length) return;
+  if (id === "dream-panel" && !state.dreamUnlocked) return;
+  clearToast();
+  hideScene();
   document.body.classList.toggle("custom-cursor-active", id === "dream-panel");
   panels.forEach((panel) => {
     const open = panel.id === id;
+    if (open) panel.scrollTop = 0;
     panel.classList.toggle("is-open", open);
     panel.setAttribute("aria-hidden", String(!open));
   });
   if (id === "notebook-panel") renderNotebook("records");
-  if (id === "timeline-panel") renderTimeline();
+  if (id === "timeline-panel") {
+    const active = getTimelineModules().find((module) => module.id === activeTimelineModuleId);
+    const next = nextReadyModule();
+    if (next && (!active || !isModuleUnlocked(active) || isModuleSolved(active.id))) {
+      activeTimelineModuleId = next.id;
+      selectedEvidenceIds.clear();
+    }
+    renderTimeline();
+  }
   if (id === "dream-panel") renderDream();
   if (id === "comic-panel") renderComics();
   if (id === "history-panel") renderHistory();
 }
 
 function closePanels() {
+  clearToast();
   panels.forEach((panel) => {
     panel.classList.remove("is-open");
     panel.setAttribute("aria-hidden", "true");
@@ -397,25 +420,30 @@ function getErrataEvidenceIds() {
   return [...new Set(getTimelineModules().flatMap((module) => module.evidenceIds || []))];
 }
 
-function areAllErrataEvidenceFound() {
-  const evidenceIds = getErrataEvidenceIds();
-  return getKeyCount() >= Number(CONTENT.keyClueGoal || 0) && evidenceIds.every((id) => state.foundClues.includes(id));
+function isModuleUnlocked(module) {
+  return isLegendJudged(module.id)
+    && getKeyCount() >= Number(module.requiredKeyClues || 0)
+    && (module.evidenceIds || []).every((id) => state.foundClues.includes(id));
 }
 
-function isErrataReady() {
-  return areAllLegendClaimsFound() && areAllErrataEvidenceFound();
+function nextReadyModule() {
+  return getTimelineModules().find((module) => !isModuleSolved(module.id) && isModuleUnlocked(module));
 }
 
-function announceErrataReady(delay = 520) {
-  if (!isErrataReady() || state.errataReadyAnnounced) return false;
-  state.errataReadyAnnounced = true;
-  saveState();
-  window.setTimeout(() => showToast(
-    "【传闻勘误条件已满足】传说中的疑点已经找到，相关记录也已收集齐全。",
-    "前往勘误",
-    () => openErrataFromLegend()
-  ), delay);
-  return true;
+function moduleLockReason(module) {
+  if (!isLegendJudged(module.id)) return "尚未标记这处疑点";
+  const missing = (module.evidenceIds || []).filter((id) => !state.foundClues.includes(id)).length;
+  if (missing) return `还缺 ${missing} 条对应记录`;
+  const needed = Number(module.requiredKeyClues || 0) - getKeyCount();
+  return needed > 0 ? `还需 ${needed} 条关键线索` : "";
+}
+
+function explainModuleLock(module) {
+  if (!isLegendJudged(module.id)) {
+    showToast("请先在传说中标记这处疑点。", "重读传说", () => openLegend("timeline-panel"));
+  } else {
+    showToast(moduleLockReason(module));
+  }
 }
 
 function markLegendClaim(moduleId) {
@@ -434,7 +462,6 @@ function markLegendClaim(moduleId) {
   const actionHandler = state.introComplete ? openErrataFromLegend : null;
   if (areAllLegendClaimsFound()) {
     showToast("【传说文本已全部搜索完毕】所有可疑之处均已记入传闻勘误，仍需史料加以验证。", actionLabel, actionHandler);
-    announceErrataReady(2900);
   } else if (firstJudgment) {
     showToast("【传闻勘误已解锁】已将第一处疑点记入调查。", actionLabel, actionHandler);
   } else {
@@ -517,9 +544,21 @@ function getComicPages() {
   return CONTENT.comics?.pages || [];
 }
 
-function isModuleUnlocked() { return isErrataReady(); }
 function isModuleSolved(moduleId) { return state.correctedRumorModules.includes(moduleId); }
-function areAllModulesSolved() { return getTimelineModules().every((module) => isModuleSolved(module.id)); }
+function areAllModulesSolved() {
+  const modules = getTimelineModules();
+  return modules.length > 0 && modules.every((module) => isModuleSolved(module.id));
+}
+
+function canFinishInvestigation() {
+  return areAllModulesSolved() && state.anonymousMailUnlocked
+    && state.readLetters.includes("anonymous") && isLocationComplete("nameless-island");
+}
+
+function clueLabel(clue) {
+  if (clue.locationId === "nameless-island") return "终章记录";
+  return clue.kind === "key" ? "关键线索" : "补充记录";
+}
 
 function getFoundClues() { return getAllClues().filter((clue) => state.foundClues.includes(clue.id)); }
 function getKeyCount() { return getFoundClues().filter((clue) => clue.kind === "key").length; }
@@ -531,7 +570,7 @@ function isLocationComplete(locationId) {
 function isLocationUnlocked(locationId, keyCount = getKeyCount()) {
   const location = CONTENT.locations[locationId];
   if (!location) return false;
-  if (location.unlockType === "anonymousMail") return state.readLetters.includes("anonymous");
+  if (location.unlockType === "anonymousMail") return isLetterAvailable("anonymous") && state.readLetters.includes("anonymous");
   return keyCount >= (location.requiredKeyClues || 0);
 }
 
@@ -548,8 +587,12 @@ function getArchivedLetter(letterId) {
 
 function isLetterAvailable(letterId) {
   if (letterId === "prologue") return state.introComplete;
-  if (letterId === "mentorFollowup") return state.correctedRumorModules.length >= 1;
-  if (letterId === "anonymous") return state.anonymousMailUnlocked;
+  if (letterId === "mentorFollowup") {
+    const modules = getTimelineModules();
+    const origin = modules.find((module) => module.id === "origin") || modules[0];
+    return Boolean(origin && isModuleSolved(origin.id));
+  }
+  if (letterId === "anonymous") return state.anonymousMailUnlocked && areAllModulesSolved();
   return false;
 }
 
@@ -569,20 +612,36 @@ function updateCurrentObjective() {
   const copy = document.querySelector("#current-objective-copy");
   const note = document.querySelector("#current-objective-note");
   if (!title || !copy || !note) return;
-  const solvedCount = state.correctedRumorModules.length;
-  if (!areAllLegendClaimsFound()) {
+  const action = document.querySelector("#objective-action");
+  action.hidden = true;
+  action.onclick = null;
+  const offer = (label, handler) => {
+    action.hidden = false;
+    action.textContent = label;
+    action.onclick = handler;
+  };
+  const ready = nextReadyModule();
+  if (state.investigationComplete && canFinishInvestigation()) {
+    title.textContent = "本阶段调查已完成";
+    copy.textContent = "可重读复原稿，或回到地图补全记录。";
+    note.textContent = "曲未终。";
+    offer("重播片尾", openCredits);
+  } else if (ready) {
+    title.textContent = "核对传闻";
+    copy.textContent = ready.title;
+    note.textContent = "对应的调查记录已齐备。";
+    offer("前往勘误", openErrataFromLegend);
+  } else if (!areAllLegendClaimsFound()) {
+    offer("重读传说", () => openLegend("map-screen"));
     title.textContent = "标记传说中的可疑之处";
     copy.textContent = "重读传说正文，点击需要核对的字句。疑点可以在任何阶段继续寻找。";
     note.textContent = "先判断哪里值得怀疑，再寻找能够反驳它的记录。";
-  } else if (!isErrataReady()) {
+  } else if (!areAllModulesSolved()) {
     title.textContent = "收集能够反驳传闻的史料";
     copy.textContent = "调查地图上已经开放的地点。关键记录会自动收入调查簿。";
     note.textContent = "疑点已经留下墨线，但结论仍需证据。";
-  } else if (!areAllModulesSolved()) {
-    title.textContent = solvedCount ? "继续完成传闻勘误" : "开始核对第一则传闻";
-    copy.textContent = "进入“传闻勘误”，为每项传闻选择真正与之矛盾的调查记录。";
-    note.textContent = solvedCount ? `已完成 ${solvedCount} 项勘误。` : "证据已经齐备，可以开始提交判断。";
   } else if (!state.anonymousMailUnlocked) {
+    offer("阅读复原稿", () => openPanel("history-panel"));
     title.textContent = "阅读已经复原的历史";
     copy.textContent = "传闻已经逐一更正。阅读完整复原稿，整理本阶段结论。";
     note.textContent = "有些记录，或许只差最后一个注脚。";
@@ -595,6 +654,7 @@ function updateCurrentObjective() {
     copy.textContent = "依照匿名来信的指引，调查东南外海刚刚显现的地点。";
     note.textContent = "陆地上的记录已经到了尽头。";
   } else {
+    offer("返回复原稿", () => openPanel("history-panel"));
     title.textContent = "整理最后的调查记录";
     copy.textContent = "无名岛的发现已经收入调查簿，可以结束本阶段调查。";
     note.textContent = "曲未终。";
@@ -619,14 +679,34 @@ function openArchivedLetter(letterId) {
   action.dataset.letterAction = letterId;
   if (letterId === "anonymous" && firstRead) {
     renderMapPins();
-    queueMapShroud();
+    updateProgressUI();
   }
   openPanel("letter-panel");
 }
 
+function unlockedPages() {
+  return getComicPages().filter((page) => state.unlockedComicPages.includes(page.id));
+}
+
+function canReadContinuously() {
+  const pages = getComicPages();
+  return pages.length > 0 && pages.every((page) => state.unlockedComicPages.includes(page.id));
+}
+
+function comicProgressText() {
+  const count = unlockedPages().length;
+  const total = getComicPages().length;
+  if (!total) return "";
+  return canReadContinuously() ? "全部残页已复原，可连续阅读。" : `图像残页已复原 ${count} / ${total}，集齐后可连续阅读。`;
+}
+
 function isComicMilestoneComplete(page) {
   const unlock = page.unlock || {};
-  if (unlock.type === "rumor") return isModuleSolved(unlock.id);
+  if (unlock.type === "rumor") {
+    // The concluding page must not appear if the last case was solved out of order.
+    if (page === getComicPages().at(-1) && unlock.id === getTimelineModules().at(-1)?.id) return areAllModulesSolved();
+    return isModuleSolved(unlock.id);
+  }
   if (unlock.type === "location") return isLocationComplete(unlock.id);
   if (unlock.type === "dream") return state.dreamFoundHotspots.includes(unlock.id);
   if (unlock.type === "key") return getKeyCount() >= Number(unlock.count || unlock.id || 0);
@@ -758,7 +838,7 @@ function updateProgressUI() {
   dreamButton.classList.toggle("has-update", state.dreamUpdatePending);
   dreamButton.setAttribute("aria-label", state.dreamUpdatePending ? "梦境记录，有新变化" : "梦境记录");
   dreamDeskItem.querySelector("small").textContent = state.dreamUpdatePending ? "有新的细节显现" : "随时重新进入";
-  const comicCount = (state.unlockedComicPages || []).length;
+  const comicCount = unlockedPages().length;
   const hasComicPages = comicCount > 0;
   comicButton.classList.toggle("is-hidden", !hasComicPages);
   comicDeskItem.classList.toggle("is-hidden", !hasComicPages);
@@ -793,10 +873,24 @@ function updateProgressUI() {
   queueMapShroud();
 }
 
+function hideClue() {
+  clueCard.classList.remove("is-open");
+  clueCard.setAttribute("aria-hidden", "true");
+  clueCard.inert = true;
+}
+
+function hideScene() {
+  hideClue();
+  sceneLayer.classList.remove("is-open");
+  sceneLayer.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("custom-cursor-active");
+}
+
 function openScene(locationId, sceneIndex = 0) {
   const location = CONTENT.locations[locationId];
   if (!location) { showToast("这里暂时没有可调查的场景。"); return; }
   if (!isLocationUnlocked(locationId)) { showToast(`【${location.name}尚未解锁】先完成当前地点的调查。`); return; }
+  hideClue();
   const scenes = getScenes(location);
   const scene = scenes[Math.max(0, Math.min(sceneIndex, scenes.length - 1))];
   currentLocation = locationId;
@@ -825,7 +919,7 @@ function openScene(locationId, sceneIndex = 0) {
     button.style.setProperty("--size", `${clue.size || 7}%`);
     button.setAttribute("aria-label", `调查点：${clue.title}`);
     button.addEventListener("pointerenter", () => playHoverCue(clue.kind));
-    button.addEventListener("click", () => discoverClue(clue, button));
+    button.addEventListener("click", () => discoverClue({ ...clue, locationId }, button));
     hotspotLayer.appendChild(button);
   });
   applySceneTransform();
@@ -836,15 +930,21 @@ function openScene(locationId, sceneIndex = 0) {
 }
 
 function discoverClue(clue, button) {
+  clearToast();
   const isNew = !state.foundClues.includes(clue.id);
+  const wasReady = new Set(getTimelineModules().filter(isModuleUnlocked).map((module) => module.id));
   const previousKeyCount = getKeyCount();
   if (isNew) {
     state.foundClues.push(clue.id);
+    state.dreamUpdatePending = state.dreamVisited && hasDreamUpdate();
     button.classList.add("is-found");
     saveState();
   }
   playConfirmCue();
-  document.querySelector("#clue-type").textContent = clue.kind === "key" ? "关键线索" : "补充记录";
+  document.querySelector("#clue-type").textContent = clueLabel(clue);
+  document.querySelector("#island-to-history").hidden = clue.locationId !== "nameless-island" || !canFinishInvestigation();
+  clueCard.inert = false;
+  clueCard.scrollTop = 0;
   document.querySelector("#clue-title").textContent = clue.title;
   document.querySelector("#clue-text").textContent = clue.text;
   const clueCardImage = document.querySelector("#clue-card-image");
@@ -853,40 +953,25 @@ function discoverClue(clue, button) {
   clueCardImage.classList.toggle("has-image", Boolean(clue.artwork));
   clueCard.classList.add("is-open");
   clueCard.setAttribute("aria-hidden", "false");
-  if (isNew && clue.kind === "optional") showToast("补充记录已自动收入调查簿。");
-  const currentKeyCount = getKeyCount();
-  const newlyUnlocked = Object.entries(CONTENT.locations).filter(([id, location]) => previousKeyCount < (location.requiredKeyClues || 0) && currentKeyCount >= (location.requiredKeyClues || 0) && isLocationUnlocked(id));
-  if (isNew && newlyUnlocked.length) {
-    window.setTimeout(() => {
-      newlyUnlocked.forEach(([id]) => animateMapReveal(id));
-      showToast(`【${newlyUnlocked.map(([, location]) => location.name).join("、")}已解锁】`);
-    }, 420);
-  }
-  const dreamThreshold = CONTENT.dream.unlockAtKeyClues || Math.ceil(CONTENT.keyClueGoal / 2);
-  if (isNew && clue.kind === "key" && currentKeyCount >= dreamThreshold && !state.dreamPrompted) {
-    window.setTimeout(showDreamRestPrompt, newlyUnlocked.length ? 1650 : 520);
-  } else if (isNew && clue.kind === "key" && state.dreamVisited && currentKeyCount > state.dreamLastKeyCount) {
-    state.dreamUpdatePending = true;
-    state.dreamLastKeyCount = currentKeyCount;
-    saveState();
-    window.setTimeout(() => showToast("【梦境有新变化】现实中的发现，似乎在梦里留下了回响。", "前往梦境", () => openPanel("dream-panel")), 520);
-  }
-  if (isNew && currentKeyCount >= CONTENT.keyClueGoal) {
-    const delay = state.dreamVisited ? 1750 : 900;
-    if (!announceErrataReady(delay)) {
-      window.setTimeout(() => showToast(
-        "【关键记录已齐全】还需回到传说页找出全部可疑之处。",
-        "重读传说",
-        () => openLegend("timeline-panel")
-      ), delay);
-    }
-  }
-  if (isNew) {
-    const newComicPages = syncComicUnlocks();
-    if (newComicPages.length) {
-      const pageNumbers = newComicPages.map((page) => getComicPages().indexOf(page) + 1).join("、");
-      window.setTimeout(() => showToast(`【图像残页已复原：第 ${pageNumbers} 页】`, "查看残页", () => openPanel("comic-panel")), newlyUnlocked.length ? 1500 : 620);
-    }
+  if (!isNew) return;
+  const keyCount = getKeyCount();
+  const locations = Object.entries(CONTENT.locations).filter(([id]) =>
+    !isLocationUnlocked(id, previousKeyCount) && isLocationUnlocked(id, keyCount));
+  locations.forEach(([id]) => animateMapReveal(id));
+  const pages = syncComicUnlocks();
+  const ready = getTimelineModules().find((module) => !wasReady.has(module.id) && isModuleUnlocked(module) && !isModuleSolved(module.id));
+  const notice = locations.length ? `【${locations.map(([, location]) => location.name).join("、")}已解锁】` : "";
+  if (firstDreamDue() || clue.locationId === "nameless-island") return;
+  if (ready) {
+    showToast(notice + `${ready.title}的记录已齐备。`, "前往勘误", openErrataFromLegend);
+  } else if (keyCount > previousKeyCount && keyCount >= CONTENT.keyClueGoal && !areAllLegendClaimsFound()) {
+    showToast("【关键记录已齐全】还需回到传说页找出全部可疑之处。", "重读传说", () => openLegend("timeline-panel"));
+  } else if (state.dreamUpdatePending && keyCount > previousKeyCount) {
+    showToast(notice + "【梦境有新变化】", "前往梦境", () => openPanel("dream-panel"));
+  } else if (pages.length) {
+    showToast(notice + comicProgressText(), "查看残页", () => openPanel("comic-panel"));
+  } else if (notice || clue.kind === "optional") {
+    showToast(notice || "补充记录已自动收入调查簿。");
   }
 }
 
@@ -905,7 +990,7 @@ function renderNotebook(tab) {
       return;
     }
     const grouped = Object.entries(CONTENT.locations).map(([id, location]) => ({ location, clues: found.filter((clue) => clue.locationId === id) })).filter((group) => group.clues.length);
-    content.innerHTML = grouped.map(({ location, clues }) => `<section class="record-group"><h3>${location.name}</h3>${clues.map((clue) => `<div class="record-entry"><b>${clue.kind === "key" ? "关键线索" : "补充记录"}</b><div><strong>${clue.title}</strong><p>${clue.text}</p><button class="record-link" data-clue-record="${clue.id}" type="button">阅读完整记录 <span>→</span></button></div></div>`).join("")}</section>`).join("");
+    content.innerHTML = grouped.map(({ location, clues }) => `<section class="record-group"><h3>${location.name}</h3>${clues.map((clue) => `<div class="record-entry"><b>${clueLabel(clue)}</b><div><strong>${clue.title}</strong><p>${clue.text}</p><button class="record-link" data-clue-record="${clue.id}" type="button">阅读完整记录 <span>→</span></button></div></div>`).join("")}</section>`).join("");
     content.querySelectorAll("[data-clue-record]").forEach((button) => button.addEventListener("click", () => openClueDetail(button.dataset.clueRecord)));
   } else if (tab === "history") {
     const solvedModules = getTimelineModules().filter((module) => isModuleSolved(module.id));
@@ -924,7 +1009,7 @@ function renderNotebook(tab) {
 function openClueDetail(clueId) {
   const clue = getFoundClues().find((item) => item.id === clueId);
   if (!clue) return;
-  document.querySelector("#clue-detail-meta").textContent = clue.kind === "key" ? "KEY INVESTIGATION RECORD" : "SUPPLEMENTARY RECORD";
+  document.querySelector("#clue-detail-meta").textContent = clue.locationId === "nameless-island" ? "FINAL RECORD" : clue.kind === "key" ? "KEY INVESTIGATION RECORD" : "SUPPLEMENTARY RECORD";
   document.querySelector("#clue-detail-title").textContent = clue.title;
   document.querySelector("#clue-detail-location").textContent = `${clue.locationName} · ${clue.sceneTitle}`;
   const figure = document.querySelector("#clue-detail-figure");
@@ -1023,17 +1108,19 @@ function renderTimeline() {
   const judgmentCount = modules.filter((module) => isLegendJudged(module.id)).length;
   const evidenceIds = getErrataEvidenceIds();
   const evidenceCount = evidenceIds.filter((id) => state.foundClues.includes(id)).length;
-  const readyForErrata = isErrataReady();
+  const readyForErrata = Boolean(nextReadyModule());
   document.querySelector("#errata-judgment-progress").textContent = `${judgmentCount} / ${modules.length}`;
   document.querySelector("#errata-evidence-progress").textContent = `${evidenceCount} / ${evidenceIds.length}`;
   document.querySelector("#errata-readiness").classList.toggle("is-ready", readyForErrata);
-  document.querySelector("#errata-readiness-note").textContent = readyForErrata
-    ? "准备工作已经完成。现在可以逐条选择证据并提交勘误。"
-    : !areAllLegendClaimsFound()
-      ? "先在传说正文中找出全部可疑字句。"
-      : "疑点已经找齐，继续收集能够反驳它们的关键记录。";
+  document.querySelector("#errata-readiness-note").textContent = areAllModulesSolved()
+    ? "全部传闻已经完成勘误。"
+    : readyForErrata
+      ? "可以核对标有“等待核对证据”的传闻。"
+      : "每项传闻需标记对应疑点并收集相关史料。";
+  document.querySelector("#timeline-history").hidden = !areAllModulesSolved();
+  document.querySelector("#timeline-comics").hidden = !areAllModulesSolved() || !unlockedPages().length;
   if (!activeTimelineModuleId || !modules.some((module) => module.id === activeTimelineModuleId)) {
-    activeTimelineModuleId = modules.find((module) => isModuleUnlocked(module) && !isModuleSolved(module.id))?.id || modules[0]?.id;
+    activeTimelineModuleId = nextReadyModule()?.id || modules[0]?.id;
     selectedEvidenceIds = new Set();
   }
   moduleContainer.innerHTML = "";
@@ -1045,13 +1132,9 @@ function renderTimeline() {
     button.classList.toggle("is-current", module.id === activeTimelineModuleId);
     button.classList.toggle("is-solved", isModuleSolved(module.id));
     button.classList.toggle("is-locked", !unlocked);
-    button.innerHTML = `<b>${module.title}</b><small>${unlocked ? (isModuleSolved(module.id) ? "更正已经归档" : "等待核对证据") : (!areAllLegendClaimsFound() ? "传说疑点尚未找齐" : "关键记录尚未收齐")}</small>`;
+    button.innerHTML = `<b>${module.title}</b><small>${unlocked ? (isModuleSolved(module.id) ? "更正已经归档" : "等待核对证据") : moduleLockReason(module)}</small>`;
     button.addEventListener("click", () => {
-      if (!unlocked) {
-        if (!areAllLegendClaimsFound()) showToast("先在传说正文中找出全部可疑字句。", "重读传说", () => openLegend("timeline-panel"));
-        else showToast("关键记录还没有收集齐，暂时无法开始勘误。");
-        return;
-      }
+      if (!unlocked) return explainModuleLock(module);
       activeTimelineModuleId = module.id;
       selectedEvidenceIds = new Set();
       renderTimeline();
@@ -1065,10 +1148,10 @@ function renderTimeline() {
   rumor.textContent = activeModule.rumor;
   rumor.classList.toggle("is-corrected", solved);
   intro.textContent = solved
-    ? "这条传闻已经完成勘误。可以继续核对其他说法。"
+    ? (areAllModulesSolved() ? "全部传闻已经完成勘误。" : "这条传闻已经完成勘误。可以继续核对其他说法。")
     : ready
       ? "从已经收集的记录中，选出真正能够反驳这条传闻的证据。"
-      : !areAllLegendClaimsFound()
+      : !isLegendJudged(activeModule.id)
         ? "传说正文仍有尚未找出的疑点。"
         : "关键记录尚未收集齐，暂时不能提交勘误。";
   result.hidden = !solved;
@@ -1083,7 +1166,7 @@ function renderTimeline() {
     card.classList.toggle("is-selected", selectedEvidenceIds.has(clue.id));
     card.classList.toggle("is-confirmed", solved && (activeModule.evidenceIds || []).includes(clue.id));
     card.disabled = !ready || solved;
-    card.innerHTML = `<span>${clue.kind === "key" ? "关键记录" : "补充资料"}</span><div><h3>${clue.title}</h3><p>${clue.text}</p><small>${clue.locationName} · ${clue.sceneTitle}</small></div>`;
+    card.innerHTML = `<span>${clue.locationId === "nameless-island" ? "终章记录" : clue.kind === "key" ? "关键记录" : "补充资料"}</span><div><h3>${clue.title}</h3><p>${clue.text}</p><small>${clue.locationName} · ${clue.sceneTitle}</small></div>`;
     card.addEventListener("click", () => {
       if (selectedEvidenceIds.has(clue.id)) selectedEvidenceIds.delete(clue.id);
       else selectedEvidenceIds.add(clue.id);
@@ -1092,35 +1175,35 @@ function renderTimeline() {
     container.appendChild(card);
   });
   document.querySelector("#timeline-submit").disabled = !ready || solved || !selectedEvidenceIds.size;
+  document.querySelector("#timeline-submit").hidden = solved;
+  document.querySelector("#timeline-hint").hidden = solved;
 }
 
 function submitTimeline() {
   const activeModule = getTimelineModules().find((module) => module.id === activeTimelineModuleId);
-  if (!activeModule) return;
+  if (!activeModule || isModuleSolved(activeModule.id) || !isModuleUnlocked(activeModule)) return;
   const correct = new Set(activeModule.evidenceIds || []);
+  if (!correct.size || !selectedEvidenceIds.size) return;
   const selectionCorrect = correct.size === selectedEvidenceIds.size && [...correct].every((id) => selectedEvidenceIds.has(id));
   if (selectionCorrect) {
-    const firstCorrection = state.correctedRumorModules.length === 0;
-    if (!state.correctedRumorModules.includes(activeModule.id)) state.correctedRumorModules.push(activeModule.id);
-    state.rumorSolved = areAllModulesSolved();
+    const hadLetter = isLetterAvailable("mentorFollowup");
+    state.correctedRumorModules.push(activeModule.id);
+    selectedEvidenceIds.clear();
     saveState();
     playTimelineSuccessCue();
     const newComicPages = syncComicUnlocks();
-    if (state.rumorSolved) {
-      showToast(newComicPages.length ? "【最后一页图像残页已复原】完整漫画已经可以连续阅读。" : "【完整故事页已解锁】传闻已经逐一更正。", "查看图像残页", () => openPanel("comic-panel"));
-      window.setTimeout(() => {
-        if (getComicPages().length) openPanel("comic-panel");
-        else {
-          openPanel("history-panel");
-          document.querySelector("#history-panel").classList.add("is-revealing");
-          window.setTimeout(() => document.querySelector("#history-panel").classList.remove("is-revealing"), 900);
-        }
-      }, state.reduceMotion ? 100 : 760);
-    }
-    else if (firstCorrection) showToast("【收到导师来函】第一阶段核对结果已获回复。", "阅读邮件", () => openArchivedLetter("mentorFollowup"));
-    else if (newComicPages.length) showToast(`【图像残页已复原：第 ${getComicPages().indexOf(newComicPages[0]) + 1} 页】`, "查看残页", () => openPanel("comic-panel"));
-    else showToast(`${activeModule.title}已经更正，结论已收入调查簿。`);
     renderTimeline();
+    document.querySelector("#correction-result").scrollIntoView({ block: "center" });
+    const receivedLetter = !hadLetter && isLetterAvailable("mentorFollowup");
+    if (receivedLetter) {
+      showToast("【收到导师来函】第一阶段核对结果已获回复。", "阅读邮件", () => openArchivedLetter("mentorFollowup"));
+    } else if (state.rumorSolved) {
+      showToast("【完整故事页已解锁】" + comicProgressText());
+    } else if (newComicPages.length) {
+      showToast(comicProgressText(), "查看残页", () => openPanel("comic-panel"));
+    } else {
+      showToast(`${activeModule.title}已经更正，结论已收入调查簿。`);
+    }
   } else {
     document.querySelectorAll(".evidence-card.is-selected").forEach((card) => {
       card.classList.remove("is-shaking");
@@ -1128,7 +1211,9 @@ function submitTimeline() {
       card.classList.add("is-shaking");
     });
     playTone(220, .1);
-    showToast("这些记录还不足以直接反驳传闻，再核对一次。");
+    const delta = selectedEvidenceIds.size - correct.size;
+    showToast(delta > 0 ? "选入了多余的记录，请只保留直接证据。"
+      : delta < 0 ? "证据数量不足，请再核对相关记录。" : "这些记录还不足以直接反驳传闻，再核对一次。");
   }
 }
 
@@ -1164,8 +1249,36 @@ function playDreamPrelude() {
   return 4850;
 }
 
+function dreamSpots(form, count) {
+  return (CONTENT.dream.hotspots?.[form] || []).filter((spot) => count >= (spot.requiredKeyClues || 0));
+}
+
+function canSwitchDream(count) {
+  const initial = dreamSpots(CONTENT.dream.initialForm, count);
+  return count >= (CONTENT.dream.secondFormRequiredKeyClues || CONTENT.keyClueGoal)
+    && initial.length > 0 && initial.every((spot) => state.dreamFoundHotspots.includes(spot.id));
+}
+
+function hasDreamUpdate() {
+  const before = state.dreamLastKeyCount;
+  const now = getKeyCount();
+  if (now <= before) return false;
+  const canSwitch = canSwitchDream(now);
+  if (canSwitch && !canSwitchDream(before)) return true;
+  const forms = canSwitch ? ["black", "white"] : [CONTENT.dream.initialForm];
+  return forms.some((form) => dreamSpots(form, now).some((spot) =>
+    spot.requiredKeyClues > before && !state.dreamFoundHotspots.includes(spot.id)));
+}
+
+// Only interrupt between records, including when resuming from a saved game.
+function firstDreamDue() {
+  const threshold = CONTENT.dream.unlockAtKeyClues || Math.ceil(CONTENT.keyClueGoal / 2);
+  return !state.dreamPrompted && !state.dreamUnlocked && getKeyCount() >= threshold;
+}
+
 function showDreamRestPrompt() {
-  if (state.dreamPrompted || state.dreamUnlocked) return;
+  if (!firstDreamDue()) return;
+  clearToast();
   const prompt = document.querySelector("#dream-rest-prompt");
   prompt.classList.add("is-open");
   prompt.setAttribute("aria-hidden", "false");
@@ -1175,8 +1288,7 @@ function beginDreamIntro() {
   const prompt = document.querySelector("#dream-rest-prompt");
   prompt.classList.remove("is-open");
   prompt.setAttribute("aria-hidden", "true");
-  sceneLayer.classList.remove("is-open");
-  clueCard.classList.remove("is-open");
+  hideScene();
   closePanels();
   state.dreamUnlocked = true;
   state.dreamPrompted = true;
@@ -1214,12 +1326,11 @@ function renderDream() {
   dreamFigure.style.backgroundImage = dreamArtwork ? `url("${dreamArtwork}")` : "none";
   dreamFigure.classList.toggle("has-image", Boolean(dreamArtwork));
   const light = document.querySelector("#light-switch");
-  const initialHotspots = (CONTENT.dream.hotspots?.[CONTENT.dream.initialForm] || []).filter((spot) => getKeyCount() >= (spot.requiredKeyClues || 0));
-  const initialFormInvestigated = initialHotspots.length > 0 && initialHotspots.every((spot) => state.dreamFoundHotspots.includes(spot.id));
-  const realityReady = getKeyCount() >= (CONTENT.dream.secondFormRequiredKeyClues || CONTENT.keyClueGoal);
-  light.disabled = !initialFormInvestigated || !realityReady;
-  light.querySelector("span").textContent = !initialFormInvestigated ? "光点尚未回应" : !realityReady ? "现实仍缺少一段回响" : (state.dreamForm === "black" ? "放出光点" : "收回光点");
-  const clues = (CONTENT.dream.hotspots?.[state.dreamForm] || []).filter((spot) => getKeyCount() >= (spot.requiredKeyClues || 0));
+  const count = getKeyCount();
+  light.disabled = !canSwitchDream(count);
+  const needsInvestigation = dreamSpots(CONTENT.dream.initialForm, count).some((spot) => !state.dreamFoundHotspots.includes(spot.id));
+  light.querySelector("span").textContent = needsInvestigation ? "光点尚未回应" : light.disabled ? "现实仍缺少一段回响" : (state.dreamForm === "black" ? "放出光点" : "收回光点");
+  const clues = dreamSpots(state.dreamForm, count);
   const lightPosition = CONTENT.dream.lightPoint?.[state.dreamForm] || { x: 84, y: 84 };
   light.style.left = `${lightPosition.x}%`;
   light.style.top = `${lightPosition.y}%`;
@@ -1243,7 +1354,7 @@ function renderDream() {
 
 function discoverDreamClue(clue) {
   if (!state.dreamFoundHotspots.includes(clue.id)) state.dreamFoundHotspots.push(clue.id);
-  const formClues = (CONTENT.dream.hotspots?.[state.dreamForm] || []).filter((spot) => getKeyCount() >= (spot.requiredKeyClues || 0));
+  const formClues = dreamSpots(state.dreamForm, getKeyCount());
   if (formClues.length && formClues.every((spot) => state.dreamFoundHotspots.includes(spot.id)) && !state.dreamFoundForms.includes(state.dreamForm)) {
     state.dreamFoundForms.push(state.dreamForm);
   }
@@ -1252,7 +1363,7 @@ function discoverDreamClue(clue) {
   playConfirmCue();
   document.querySelector("#dream-caption").textContent = clue.text || "梦境中留下了一处无法解释的细节。";
   const newComicPages = syncComicUnlocks();
-  if (newComicPages.length) window.setTimeout(() => showToast(`【图像残页已复原：第 ${getComicPages().indexOf(newComicPages[0]) + 1} 页】`, "查看残页", () => openPanel("comic-panel")), 420);
+  if (newComicPages.length) showToast(comicProgressText(), "查看残页", () => openPanel("comic-panel"));
   renderDream();
 }
 
@@ -1261,6 +1372,9 @@ function renderComics() {
   const unlockedIds = new Set(state.unlockedComicPages || []);
   const unlockedIndexes = pages.map((page, index) => unlockedIds.has(page.id) ? index : -1).filter((index) => index >= 0);
   if (!unlockedIndexes.length) { closePanels(); return; }
+  const allUnlocked = canReadContinuously();
+  if (!allUnlocked) comicContinuousMode = false;
+  document.querySelector("#comic-progress").textContent = comicProgressText();
   if (!unlockedIndexes.includes(activeComicIndex)) activeComicIndex = unlockedIndexes[0];
   const page = pages[activeComicIndex];
   document.querySelector("#comic-panel-title").textContent = CONTENT.comics?.title || "图像残页";
@@ -1295,7 +1409,6 @@ function renderComics() {
   const currentUnlockedPosition = unlockedIndexes.indexOf(activeComicIndex);
   document.querySelector("#comic-prev").disabled = currentUnlockedPosition <= 0 || comicContinuousMode;
   document.querySelector("#comic-next").disabled = currentUnlockedPosition >= unlockedIndexes.length - 1 || comicContinuousMode;
-  const allUnlocked = unlockedIndexes.length === pages.length;
   const continuousToggle = document.querySelector("#comic-continuous-toggle");
   continuousToggle.hidden = !allUnlocked;
   continuousToggle.textContent = comicContinuousMode ? "返回单页" : "连续阅读";
@@ -1328,10 +1441,11 @@ function renderComics() {
       continuous.appendChild(section);
     });
   }
-  document.querySelector("#comic-to-history").hidden = !state.rumorSolved;
+  document.querySelector("#comic-to-history").hidden = !areAllModulesSolved();
 }
 
 function renderHistory() {
+  document.querySelector("#finish-investigation").textContent = state.investigationComplete ? "重播片尾" : "调查完成";
   document.querySelector("#history-article").innerHTML = CONTENT.history.map((block) => `<section class="history-block"><div class="history-image" ${block.artwork ? `style="background-image:url('${block.artwork}')"` : ""}>${block.artwork ? "" : "章节配图"}</div><div class="history-copy"><h3>${block.title}</h3><p>${String(block.text || "").replace(/\n/g, "<br>")}</p></div></section>`).join("");
 }
 
@@ -1353,12 +1467,14 @@ function renderCredits() {
 }
 
 function openCredits() {
+  if (!canFinishInvestigation()) return;
   state.investigationComplete = true;
   saveState();
   renderCredits();
   closePanels();
   const credits = document.querySelector("#credits-layer");
   credits.classList.add("is-open");
+  credits.scrollTop = 0;
   credits.setAttribute("aria-hidden", "false");
   const roll = document.querySelector("#credits-roll");
   roll.style.animation = "none";
@@ -1376,6 +1492,7 @@ document.querySelector("#start-game").addEventListener("click", () => {
   if (state.introComplete) {
     showScreen("map-screen");
     updateProgressUI();
+    showDreamRestPrompt();
     return;
   }
   resetMailView();
@@ -1398,15 +1515,14 @@ document.querySelector("#header-open-legend").addEventListener("click", () => {
 });
 document.querySelectorAll("[data-resource-legend]").forEach((button) => button.addEventListener("click", () => openLegend("map-screen")));
 document.querySelectorAll("[data-letter-id]").forEach((button) => button.addEventListener("click", () => openArchivedLetter(button.dataset.letterId)));
-document.querySelector("#archived-letter-action").addEventListener("click", () => {
+document.querySelector("#archived-letter-action").addEventListener("click", (event) => {
+  if (event.currentTarget.dataset.letterAction !== "anonymous" || !isLocationUnlocked("nameless-island")) return;
   closePanels();
   showScreen("map-screen");
   renderMapPins();
   updateProgressUI();
-  window.setTimeout(() => {
-    animateMapReveal("nameless-island");
-    showToast("【无名岛已显现】匿名来信指向了东南外海。");
-  }, 180);
+  animateMapReveal("nameless-island");
+  showToast("【无名岛已显现】匿名来信指向了东南外海。");
 });
 document.querySelector("#open-publication-legend").addEventListener("click", () => {
   openLegend("timeline-panel");
@@ -1451,17 +1567,22 @@ document.querySelector("#enter-map").addEventListener("click", () => {
   showScreen("map-screen");
   const firstId = CONTENT.prologue?.firstLocation || Object.keys(CONTENT.locations)[0];
   const firstLocation = CONTENT.locations[firstId];
-  if (firstLocation) window.setTimeout(() => {
+  if (firstLocation) {
     animateMapReveal(firstId);
     showToast(`【${firstLocation.name}已解锁】导师建议先从这里开始。`);
-  }, 300);
-  const dreamThreshold = CONTENT.dream.unlockAtKeyClues || Math.ceil(CONTENT.keyClueGoal / 2);
-  if (getKeyCount() >= dreamThreshold && !state.dreamPrompted) window.setTimeout(showDreamRestPrompt, 900);
+  }
+  showDreamRestPrompt();
 });
-document.querySelector("#scene-back").addEventListener("click", () => { sceneLayer.classList.remove("is-open"); clueCard.classList.remove("is-open"); document.body.classList.remove("custom-cursor-active"); });
+document.querySelector("#scene-back").addEventListener("click", () => {
+  hideScene();
+  showDreamRestPrompt();
+});
 document.querySelector("#scene-prev").addEventListener("click", () => openScene(currentLocation, currentSceneIndex - 1));
 document.querySelector("#scene-next").addEventListener("click", () => openScene(currentLocation, currentSceneIndex + 1));
-document.querySelector("#clue-close").addEventListener("click", () => { clueCard.classList.remove("is-open"); clueCard.setAttribute("aria-hidden", "true"); });
+document.querySelector("#clue-close").addEventListener("click", () => {
+  hideClue();
+  showDreamRestPrompt();
+});
 document.querySelector("#zoom-in").addEventListener("click", () => { zoom = Math.min(2.5, zoom + .2); applySceneTransform(); });
 document.querySelector("#zoom-out").addEventListener("click", () => { zoom = Math.max(1, zoom - .2); if (zoom === 1) pan = { x: 0, y: 0 }; applySceneTransform(); });
 document.querySelector("#zoom-reset").addEventListener("click", () => { zoom = 1; pan = { x: 0, y: 0 }; applySceneTransform(); });
@@ -1503,7 +1624,7 @@ document.querySelectorAll(".panel-close").forEach((button) => button.addEventLis
   if (leavingFirstDream) {
     state.dreamGuidanceSeen = true;
     saveState();
-    window.setTimeout(showDreamGuide, 220);
+    showDreamGuide();
   }
 }));
 document.querySelectorAll("[data-note-tab]").forEach((button) => button.addEventListener("click", () => renderNotebook(button.dataset.noteTab)));
@@ -1512,14 +1633,11 @@ document.querySelector("#timeline-submit").addEventListener("click", submitTimel
 document.querySelector("#timeline-hint").addEventListener("click", () => {
   const activeModule = getTimelineModules().find((module) => module.id === activeTimelineModuleId);
   if (!activeModule) return;
-  if (!areAllLegendClaimsFound()) {
-    showToast("传说正文中还有尚未找出的疑点。", "重读传说", () => openLegend("timeline-panel"));
-    return;
-  }
-  const missing = (activeModule.evidenceIds || []).filter((id) => !state.foundClues.includes(id)).length;
-  showToast(missing ? `还缺少 ${missing} 条能够直接反驳这条传闻的记录。` : "对照传闻中的绝对说法，寻找能证明“并非一直如此”的记录。");
+  if (!isModuleUnlocked(activeModule)) return explainModuleLock(activeModule);
+  showToast("对照传闻中的绝对说法，寻找能证明“并非一直如此”的记录。");
 });
 document.querySelector("#light-switch").addEventListener("click", () => {
+  if (!canSwitchDream(getKeyCount())) return;
   state.dreamForm = state.dreamForm === "black" ? "white" : "black";
   saveState();
   playTone(state.dreamForm === "white" ? 698.46 : 349.23, .18, .035);
@@ -1536,9 +1654,20 @@ document.querySelector("#comic-next").addEventListener("click", () => {
   const position = unlockedIndexes.indexOf(activeComicIndex);
   if (position >= 0 && position < unlockedIndexes.length - 1) { activeComicIndex = unlockedIndexes[position + 1]; renderComics(); }
 });
-document.querySelector("#comic-continuous-toggle").addEventListener("click", () => { comicContinuousMode = !comicContinuousMode; renderComics(); });
+document.querySelector("#comic-continuous-toggle").addEventListener("click", () => {
+  if (!canReadContinuously()) return;
+  comicContinuousMode = !comicContinuousMode;
+  renderComics();
+  document.querySelector("#comic-panel").scrollTop = 0;
+});
+document.querySelector("#timeline-comics").addEventListener("click", () => openPanel("comic-panel"));
+document.querySelector("#timeline-history").addEventListener("click", () => openPanel("history-panel"));
+document.querySelector("#island-to-history").addEventListener("click", () => {
+  if (canFinishInvestigation()) openPanel("history-panel");
+});
 document.querySelector("#comic-to-history").addEventListener("click", () => {
-  state.comicFinalViewed = true;
+  if (!areAllModulesSolved()) return;
+  state.comicFinalViewed = canReadContinuously();
   saveState();
   comicContinuousMode = false;
   openPanel("history-panel");
@@ -1556,6 +1685,10 @@ document.querySelector("#reset-progress").addEventListener("click", () => {
   state = JSON.parse(JSON.stringify(defaultState));
   selectedEvidenceIds = new Set();
   activeTimelineModuleId = null;
+  publicationTruthView = false;
+  comicContinuousMode = false;
+  activeComicIndex = 0;
+  renderMapPins();
   closePanels();
   updateProgressUI();
   updateStartButton();
@@ -1569,7 +1702,8 @@ document.querySelector("#dream-guide-close").addEventListener("click", () => {
 });
 document.querySelector("#dream-rest").addEventListener("click", beginDreamIntro);
 document.querySelector("#finish-investigation").addEventListener("click", () => {
-  if (state.rumorSolved && !state.anonymousMailUnlocked) {
+  if (!areAllModulesSolved()) return;
+  if (!state.anonymousMailUnlocked) {
     state.anonymousMailUnlocked = true;
     saveState();
     closePanels();
@@ -1577,11 +1711,11 @@ document.querySelector("#finish-investigation").addEventListener("click", () => 
     showToast("【收到匿名来信】寄件信息无法核验。", "拆阅邮件", () => openArchivedLetter("anonymous"));
     return;
   }
-  if (state.anonymousMailUnlocked && !state.readLetters.includes("anonymous")) {
+  if (!state.readLetters.includes("anonymous")) {
     showToast("先查看资料匣中新出现的匿名来信。", "拆阅邮件", () => openArchivedLetter("anonymous"));
     return;
   }
-  if (state.readLetters.includes("anonymous") && !isLocationComplete("nameless-island")) {
+  if (!isLocationComplete("nameless-island")) {
     closePanels();
     showScreen("map-screen");
     showToast("无名岛仍有尚未调查的痕迹。");
