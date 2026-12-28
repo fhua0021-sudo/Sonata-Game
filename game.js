@@ -30,9 +30,9 @@ const mapPinLayer = document.querySelector("#map-pin-layer");
 
 let audioContext = null;
 let activeOscillator = null;
-const backgroundMusic = new Audio("assets/ambient-deep-loop.mp3");
+const backgroundMusic = new Audio();
 backgroundMusic.loop = true;
-backgroundMusic.preload = "auto";
+backgroundMusic.preload = "none";
 backgroundMusic.volume = 0.11;
 let pendingCueTimer = null;
 let toastTimer = null;
@@ -72,6 +72,7 @@ function shieldMap(flag) {
 function showScreen(id) {
   clearToast();
   screens.forEach((screen) => screen.classList.toggle("is-active", screen.id === id));
+  if (id === "map-screen") loadMapArtwork();
 }
 
 function clearToast() {
@@ -104,6 +105,7 @@ function syncBackgroundMusic() {
     backgroundMusic.pause();
     return;
   }
+  if (!backgroundMusic.src) backgroundMusic.src = "assets/ambient-deep-loop.mp3";
   backgroundMusic.play().catch(() => {
     // Browsers require the first playback to follow a player gesture.
   });
@@ -261,6 +263,10 @@ function renderPrologue() {
   document.querySelector("#legend-note").textContent = legend.note || "这只是流传下来的说法。你的调查将从核对它开始。";
   document.querySelector("#enter-map").textContent = legend.action || "记下传说，开始调查";
   renderLegendPassages();
+}
+
+function renderLegendArt() {
+  const legend = CONTENT.legend || {};
   const legendArt = document.querySelector("#legend-art");
   const legendArtwork = String(legend.artwork || "").trim();
   const legendDisplay = legend.artworkDisplay || {};
@@ -279,6 +285,7 @@ function openLegend(returnTarget = null) {
   action.textContent = returnTarget === "map-screen" ? "返回地图" : returnTarget ? "返回传闻勘误" : (CONTENT.legend?.action || "记下传说，开始调查");
   renderLegendPassages();
   showScreen("legend-screen");
+  renderLegendArt();
 }
 
 function openErrataFromLegend() {
@@ -293,12 +300,57 @@ function resetMailView() {
   document.querySelector("#mentor-letter").setAttribute("aria-hidden", "true");
 }
 
+// Only the open scroll pane can request more images. A queued callback from an
+// earlier pane must not download pages after a close or a reader mode switch.
+let panelObserver = null;
+function stopPanelImages() {
+  panelObserver?.disconnect();
+  panelObserver = null;
+}
+
+function watchPanelImages(panel) {
+  const images = panel.querySelectorAll("img[data-src]");
+  if (!images.length) return;
+  function load(img) {
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
+  if (!window.IntersectionObserver) {
+    images.forEach(img => {
+      img.loading = "lazy";
+      load(img);
+    });
+    return;
+  }
+  panelObserver = new IntersectionObserver((entries, observer) => {
+    if (observer !== panelObserver) return;
+    for (const entry of entries) {
+      if (!entry.isIntersecting || !entry.target.dataset.src) continue;
+      observer.unobserve(entry.target);
+      load(entry.target);
+    }
+  }, { root: panel, rootMargin: "120px 0px" });
+  images.forEach(img => panelObserver.observe(img));
+}
+
+function panelImage(src, alt, onError) {
+  const img = new Image();
+  img.alt = alt;
+  img.decoding = "async";
+  img.dataset.src = src;
+  img.className = "is-pending";
+  img.onload = () => img.classList.remove("is-pending");
+  img.onerror = () => { img.remove(); onError?.(); };
+  return img;
+}
+
 function openPanel(id) {
   if (!state.introComplete || enteringDream || $("#credits-layer").classList.contains("is-open")) return;
   if (id === "history-panel" && !progress.historyOpen) return;
   if (id === "comic-panel" && !unlockedPages().length) return;
   if (id === "dream-panel" && !progress.forms.includes(state.dreamForm)) return;
   if (id === "reward-panel" && !state.reward) return;
+  stopPanelImages();
   clearToast();
   hideScene();
   shieldMap(true);
@@ -322,6 +374,7 @@ function openPanel(id) {
 }
 
 function closePanels() {
+  stopPanelImages();
   clearToast();
   shieldMap(false);
   panels.forEach((panel) => {
@@ -665,6 +718,20 @@ function drawMapShroud(revealingIds = [], revealProgress = 1) {
   context.globalCompositeOperation = "source-over";
 }
 
+function loadMapArtwork() {
+  if (worldMapArt.hasAttribute("src")) return;
+  worldMapArt.alt = CONTENT.map?.alt || "调查地图";
+  worldMapArt.onload = () => {
+    worldMapArt.hidden = false;
+    queueMapShroud();
+  };
+  worldMapArt.onerror = () => {
+    worldMapArt.removeAttribute("src");
+    showToast("地图暂时未加载，可直接点击地点继续调查。", "重试", loadMapArtwork);
+  };
+  worldMapArt.src = CONTENT.map?.artwork?.trim() || worldMapArt.dataset.src;
+}
+
 function queueMapShroud() {
   window.requestAnimationFrame(() => drawMapShroud());
 }
@@ -936,11 +1003,8 @@ function renderReward() {
     const section = document.createElement("section");
     section.className = "comic-continuous-page";
     if (item.artwork?.trim()) {
-      const img = new Image();
-      img.alt = item.title || "纪念稿件";
-      img.onerror = () => img.remove();
+      const img = panelImage(item.artwork, item.title || "纪念稿件");
       img.onclick = () => showImage(item.artwork, img.alt);
-      img.src = item.artwork;
       section.appendChild(img);
     }
     const h = document.createElement("h3");
@@ -950,6 +1014,7 @@ function renderReward() {
     section.append(h,p);
     body.appendChild(section);
   }
+  watchPanelImages($("#reward-panel"));
 }
 function openClueDetail(clueId) {
   const clue = getFoundClues().find((item) => item.id === clueId);
@@ -1341,6 +1406,7 @@ function trackReading() {
 }
 
 function renderComics() {
+  stopPanelImages();
   const pages = getComicPages();
   const unlockedIds = new Set(state.unlockedComicPages || []);
   const unlockedIndexes = pages.map((page, index) => unlockedIds.has(page.id) ? index : -1).filter((index) => index >= 0);
@@ -1356,17 +1422,18 @@ function renderComics() {
   document.querySelector("#comic-caption").textContent = page.caption || "";
   const image = document.querySelector("#comic-image");
   const placeholder = document.querySelector("#comic-placeholder");
-  image.hidden = !page.artwork;
+  const artwork = state.continuous ? "" : page.artwork?.trim();
+  image.hidden = !artwork;
   const enlarge = $("#comic-enlarge");
-  enlarge.hidden = !page.artwork;
+  enlarge.hidden = !artwork;
   enlarge.onclick = image.onclick = () => {
     if (unlockedPages().includes(page)) showImage(page.artwork,page.title);
   };
   image.onerror = () => { image.hidden = enlarge.hidden = true; placeholder.hidden = false; };
-  placeholder.hidden = Boolean(page.artwork);
-  if (page.artwork) {
-    image.src = page.artwork;
+  placeholder.hidden = Boolean(artwork);
+  if (artwork) {
     image.alt = page.title || `图像残页第 ${activeComicIndex + 1} 页`;
+    image.src = artwork;
   } else {
     image.removeAttribute("src");
     image.alt = "";
@@ -1402,18 +1469,18 @@ function renderComics() {
       section.className = "comic-continuous-page";
       section.dataset.page = item.id;
       const figure = document.createElement("figure");
-      if (item.artwork) {
-        const pageImage = document.createElement("img");
-        pageImage.src = item.artwork;
-        pageImage.alt = item.title || `图像残页第 ${index + 1} 页`;
-        pageImage.onclick = () => showImage(item.artwork,item.title);
-        pageImage.onerror = () => { figure.textContent = "第 " + (index+1) + " 页漫画图片"; };
-        figure.appendChild(pageImage);
-      } else {
+      const showPlaceholder = () => {
         const empty = document.createElement("div");
         empty.className = "comic-placeholder";
         empty.textContent = `第 ${index + 1} 页漫画图片`;
-        figure.appendChild(empty);
+        figure.replaceChildren(empty);
+      };
+      if (item.artwork?.trim()) {
+        const pageImage = panelImage(item.artwork, item.title || `图像残页第 ${index + 1} 页`, showPlaceholder);
+        pageImage.onclick = () => showImage(item.artwork,item.title);
+        figure.appendChild(pageImage);
+      } else {
+        showPlaceholder();
       }
       const heading = document.createElement("h3");
       heading.textContent = (item.title || "残页 " + (index + 1)) + " · " + pageSource(item);
@@ -1422,6 +1489,7 @@ function renderComics() {
       section.append(figure, heading, caption);
       continuous.appendChild(section);
     });
+    watchPanelImages($("#comic-panel"));
   }
 
   displayReadingProgress();
@@ -1441,7 +1509,30 @@ function renderHistory() {
   $("#finish-investigation").textContent = !state.historyRead ? "读毕，寄出复原稿" :
     state.investigationComplete ? "重播片尾" : progress.canEnd ? "结束调查" :
     state.readLetters.includes("anonymous") ? "返回地图调查" : "查阅匿名来信";
-  document.querySelector("#history-article").innerHTML = CONTENT.history.map((block) => `<section class="history-block"><div class="history-image" ${block.artwork ? `style="background-image:url('${block.artwork}')"` : ""}>${block.artwork ? "" : "章节配图"}</div><div class="history-copy"><h3>${block.title}</h3><p>${String(block.text || "").replace(/\n/g, "<br>")}</p></div></section>`).join("");
+  const article = $("#history-article");
+  article.replaceChildren();
+  for (const block of CONTENT.history) {
+    const section = document.createElement("section");
+    section.className = "history-block";
+    const figure = document.createElement("div");
+    figure.className = "history-image";
+    const showPlaceholder = () => { figure.textContent = "章节配图"; };
+    if (block.artwork?.trim()) {
+      figure.appendChild(panelImage(block.artwork, block.title || "章节配图", showPlaceholder));
+    } else {
+      showPlaceholder();
+    }
+    const copy = document.createElement("div");
+    copy.className = "history-copy";
+    const title = document.createElement("h3");
+    title.textContent = block.title;
+    const paragraph = document.createElement("p");
+    paragraph.textContent = block.text || "";
+    copy.append(title, paragraph);
+    section.append(figure, copy);
+    article.appendChild(section);
+  }
+  watchPanelImages($("#history-panel"));
 }
 
 function renderCredits() {
@@ -1740,21 +1831,22 @@ document.addEventListener("click", (event) => {
   playInkScratch();
 }, true);
 
-const finePointer = window.matchMedia("(pointer: fine)").matches;
-document.body.classList.toggle("has-fine-pointer", finePointer);
+const finePointer = window.matchMedia("(pointer: fine) and (min-width: 761px)");
+const quillImage = quillCursor.querySelector("img");
+function updateCursor() {
+  document.body.classList.toggle("has-fine-pointer", finePointer.matches && quillImage.naturalWidth > 0);
+}
+quillImage.onload = updateCursor;
+finePointer.addEventListener?.("change", updateCursor);
 document.addEventListener("pointermove", (event) => {
-  if (!finePointer) return;
+  if (!finePointer.matches || event.pointerType === "touch") return;
+  if (!quillImage.hasAttribute("src")) quillImage.src = quillImage.dataset.src;
   quillCursor.style.left = `${event.clientX}px`;
   quillCursor.style.top = `${event.clientY}px`;
   batonCursor.style.left = `${event.clientX}px`;
   batonCursor.style.top = `${event.clientY}px`;
 });
 
-if (worldMapArt && CONTENT.map?.artwork) {
-  worldMapArt.src = CONTENT.map.artwork;
-  worldMapArt.alt = CONTENT.map.alt || "调查地图";
-  worldMapArt.addEventListener("load", queueMapShroud);
-}
 window.addEventListener("resize", queueMapShroud);
 renderMapPins();
 renderPrologue();

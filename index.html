@@ -10,7 +10,10 @@
       content="《琴：仪式的和弦》——一场关于残缺乐谱与失落音乐史的探索。"
     />
     <title>琴：仪式的和弦</title>
-    <link rel="stylesheet" href="styles.css?v=research-7" />
+    <link rel="stylesheet" href="styles.css?v=lazy-8" />
+    <script defer src="content.js?v=research-7"></script>
+    <script defer src="progress.js?v=research-7"></script>
+    <script defer src="game.js?v=lazy-8"></script>
   </head>
   <body>
     <main id="game" aria-live="polite">
@@ -104,7 +107,7 @@
 
           <div class="map-wrap">
             <div class="map-paper" id="map-paper" aria-label="维兰帝国及东南神秘岛调查地图">
-              <img class="world-map-art" id="world-map-art" src="assets/weilan-mapgen4-187.webp" alt="维兰帝国及东南神秘岛地图" draggable="false" />
+              <img class="world-map-art" id="world-map-art" data-src="assets/weilan-mapgen4-187.webp" alt="维兰帝国及东南神秘岛地图" fetchpriority="high" decoding="async" draggable="false" hidden />
               <canvas class="map-shroud" id="map-shroud" aria-hidden="true"></canvas>
               <div class="map-pin-layer" id="map-pin-layer"></div>
               <div class="map-key" aria-hidden="true"><span><i></i>已解封</span><span class="is-muted"><i></i>尚待调查</span></div>
@@ -274,7 +277,7 @@
             <header class="page-header"><div><p>RESTORED IMAGE PAGES</p><h2 id="comic-panel-title">图像残页</h2></div><button class="panel-close" type="button">返回地图</button></header>
             <div class="comic-reader" id="comic-reader">
               <figure class="comic-figure" id="comic-figure">
-                <img id="comic-image" alt="" hidden />
+                <img id="comic-image" decoding="async" alt="" hidden />
                 <div class="comic-placeholder" id="comic-placeholder"><span>COMIC PAGE</span><b>此处替换为黑白漫画页</b></div>
               </figure>
               <div class="comic-copy"><span id="comic-page-count">1 / 5</span><h3 id="comic-page-title">残页一</h3><p id="comic-caption"></p></div>
@@ -333,7 +336,7 @@
         <section class="publication-lightbox" id="publication-lightbox" role="dialog" aria-modal="true" aria-label="真相图像放大查看" aria-hidden="true">
           <button class="publication-lightbox-close" id="publication-lightbox-close" type="button" aria-label="关闭放大图像">×</button>
           <div class="publication-lightbox-stage">
-            <img id="publication-lightbox-image" alt="" draggable="false" />
+            <img id="publication-lightbox-image" decoding="async" alt="" draggable="false" />
           </div>
           <div class="publication-lightbox-controls" aria-label="图像缩放">
             <button id="publication-zoom-out" type="button" aria-label="缩小">−</button>
@@ -356,14 +359,11 @@
       </section>
 
       <div class="quill-cursor" id="quill-cursor" aria-hidden="true">
-        <img src="assets/quill-cursor.png" alt="" draggable="false">
+        <img data-src="assets/quill-cursor.png" alt="" fetchpriority="low" decoding="async" draggable="false">
       </div>
       <div class="baton-cursor" id="baton-cursor" aria-hidden="true"><i></i></div>
       <p id="storage-warning" role="alert" hidden>本机无法保存，请暂时不要关闭此页。</p>
       <div class="toast" id="toast" role="status"><span id="toast-message"></span><button id="toast-action" type="button" hidden></button></div>
     </main>
-    <script src="content.js?v=research-7"></script>
-    <script src="progress.js?v=research-7"></script>
-    <script src="game.js?v=research-7"></script>
   </body>
 </html>
